@@ -1,0 +1,228 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Logger,
+  Param,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Response } from 'express';
+import {
+  CurrentUser,
+  InternalAuthGuard,
+  Public,
+  type RequestUser,
+} from '../common';
+import { SlackApiService } from './slack-api.service';
+import { SlackOAuthService } from './slack-oauth.service';
+import { SlackReactionsService } from './slack-reactions.service';
+import { SlackUserMatcherService } from './slack-user-matcher.service';
+import {
+  AddReactionSchema,
+  RemoveReactionSchema,
+  SendDmSchema,
+  SendMessageSchema,
+  SlackOAuthCallbackSchema,
+  type AddReactionInput,
+  type RemoveReactionInput,
+  type SendDmInput,
+  type SendMessageInput,
+  type SlackChannel,
+  type SlackOAuthCallbackInput,
+  type SlackReactionsResponse,
+  type UserMatchResult,
+} from './slack.types';
+
+@Controller('api/slack')
+@UseGuards(InternalAuthGuard)
+export class SlackController {
+  private readonly logger = new Logger(SlackController.name);
+
+  constructor(
+    private readonly oauthService: SlackOAuthService,
+    private readonly apiService: SlackApiService,
+    private readonly matcherService: SlackUserMatcherService,
+    private readonly reactionsService: SlackReactionsService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  @Get('oauth/install')
+  initiateOAuth(@CurrentUser() user: RequestUser, @Res() res: Response): void {
+    if (!this.oauthService.isConfigured()) {
+      throw new BadRequestException('Slack integration is not configured');
+    }
+
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    this.logger.log(`Initiating Slack OAuth for org ${user.organizationId}`);
+    const url = this.oauthService.getInstallUrl(user.organizationId);
+    res.redirect(url);
+  }
+
+  @Public()
+  @Get('oauth/callback')
+  async handleCallback(
+    @Query() query: SlackOAuthCallbackInput,
+    @Res() res: Response,
+  ): Promise<void> {
+    const validated = SlackOAuthCallbackSchema.parse(query);
+
+    if (!validated.state) {
+      throw new BadRequestException('Missing organization state');
+    }
+
+    this.logger.log(`Handling Slack OAuth callback for org ${validated.state}`);
+    await this.oauthService.handleCallback(validated.code, validated.state);
+
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL');
+    res.redirect(`${frontendUrl}/settings/integrations?slack=connected`);
+  }
+
+  @Post('disconnect')
+  async disconnect(
+    @CurrentUser() user: RequestUser,
+  ): Promise<{ message: string }> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    this.logger.log(`Disconnecting Slack for org ${user.organizationId}`);
+    await this.oauthService.disconnect(user.organizationId);
+    this.apiService.clearCache(user.organizationId);
+
+    return { message: 'Slack disconnected successfully' };
+  }
+
+  @Get('channels')
+  async listChannels(
+    @CurrentUser() user: RequestUser,
+  ): Promise<SlackChannel[]> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    return this.apiService.listChannels(user.organizationId);
+  }
+
+  @Post('sync-users')
+  async syncUsers(
+    @CurrentUser() user: RequestUser,
+  ): Promise<UserMatchResult[]> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    this.logger.log(`Syncing Slack users for org ${user.organizationId}`);
+    return this.matcherService.syncAndMatchUsers(user.organizationId);
+  }
+
+  @Post('send-message')
+  async sendMessage(
+    @CurrentUser() user: RequestUser,
+    @Body() input: SendMessageInput,
+  ): Promise<{ messageTs: string | null }> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = SendMessageSchema.parse(input);
+    this.logger.debug(
+      `Sending Slack message to channel ${validated.channelId}`,
+    );
+    const messageTs = await this.apiService.sendMessage(
+      user.organizationId,
+      validated.channelId,
+      validated.text,
+      validated.blocks,
+    );
+
+    return { messageTs };
+  }
+
+  @Post('send-dm')
+  async sendDm(
+    @CurrentUser() user: RequestUser,
+    @Body() input: SendDmInput,
+  ): Promise<{ messageTs: string | null }> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = SendDmSchema.parse(input);
+    this.logger.debug(`Sending Slack DM to user ${validated.slackUserId}`);
+    const messageTs = await this.apiService.sendDirectMessage(
+      user.organizationId,
+      validated.slackUserId,
+      validated.text,
+      validated.blocks,
+    );
+
+    return { messageTs };
+  }
+
+  @Post('reactions/add')
+  async addReaction(
+    @CurrentUser() user: RequestUser,
+    @Body() input: AddReactionInput,
+  ): Promise<{ success: boolean }> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = AddReactionSchema.parse(input);
+    this.logger.debug(`Adding reaction ${validated.emoji} to message`);
+    await this.reactionsService.addReaction(
+      user.organizationId,
+      validated.channel,
+      validated.timestamp,
+      validated.emoji,
+    );
+
+    return { success: true };
+  }
+
+  @Post('reactions/remove')
+  async removeReaction(
+    @CurrentUser() user: RequestUser,
+    @Body() input: RemoveReactionInput,
+  ): Promise<{ success: boolean }> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = RemoveReactionSchema.parse(input);
+    this.logger.debug(`Removing reaction ${validated.emoji} from message`);
+    await this.reactionsService.removeReaction(
+      user.organizationId,
+      validated.channel,
+      validated.timestamp,
+      validated.emoji,
+    );
+
+    return { success: true };
+  }
+
+  @Get('reactions/:channel/:timestamp')
+  async getReactions(
+    @CurrentUser() user: RequestUser,
+    @Param('channel') channel: string,
+    @Param('timestamp') timestamp: string,
+  ): Promise<SlackReactionsResponse> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    return this.reactionsService.getReactions(
+      user.organizationId,
+      channel,
+      timestamp,
+    );
+  }
+}

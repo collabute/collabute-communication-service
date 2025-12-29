@@ -1,0 +1,74 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+// Zod v4: Use z.url() for URL validation
+const urlString = z
+  .url()
+  .transform((url) => url.toString())
+  .pipe(z.string());
+
+const optionalUrlString = z
+  .union([z.url(), z.literal('')])
+  .optional()
+  .transform((url) => url?.toString());
+
+export const EnvSchema = z.object({
+  // Server
+  PORT: z.coerce.number().default(3003),
+  NODE_ENV: z
+    .enum(['development', 'production', 'test'])
+    .default('development'),
+
+  // Database (shared with other services)
+  DATABASE_URL: urlString,
+
+  // Redis
+  REDIS_URL: z.string().optional(),
+
+  // Slack OAuth
+  SLACK_CLIENT_ID: z.string().optional(),
+  SLACK_CLIENT_SECRET: z.string().optional(),
+  SLACK_SIGNING_SECRET: z.string().optional(),
+
+  // Token encryption (for Slack OAuth tokens)
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
+
+  // Inngest
+  INNGEST_EVENT_KEY: z.string().optional(),
+  INNGEST_SIGNING_KEY: z.string().optional(),
+
+  // Service URLs (for cross-service communication)
+  API_GATEWAY_URL: optionalUrlString,
+  MEETINGS_SERVICE_URL: optionalUrlString,
+  TASKS_SERVICE_URL: optionalUrlString,
+
+  // Internal service authentication
+  INTERNAL_SERVICE_KEY: z.string().min(32).optional(),
+
+  // App URLs
+  APP_URL: z
+    .url()
+    .default('http://localhost:3003')
+    .transform((url) => url.toString()),
+  FRONTEND_URL: z
+    .url()
+    .default('http://localhost:3000')
+    .transform((url) => url.toString()),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function validateEnv(): Env {
+  const result = EnvSchema.safeParse(process.env);
+
+  if (!result.success) {
+    console.error('Environment validation warnings:');
+    for (const issue of result.error.issues) {
+      console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
+    }
+    console.warn('Continuing with partial configuration...');
+    return process.env as unknown as Env;
+  }
+
+  return result.data;
+}
