@@ -16,16 +16,18 @@ COPY . .
 RUN bun run build
 
 # Production stage
-FROM node:22-alpine AS production
+FROM oven/bun:1-alpine AS production
 
 WORKDIR /app
 
 # Copy package files
-COPY package.json ./
+COPY package.json bun.lock ./
+
+# Install production dependencies only
+RUN bun install --frozen-lockfile --production
 
 # Copy built application from builder stage
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
 
 # Set production environment
 ENV NODE_ENV=production
@@ -34,4 +36,4 @@ ENV NODE_ENV=production
 EXPOSE 3000
 
 # Start the application
-CMD ["node", "dist/src/main.js"]
+CMD ["bun", "run", "dist/src/main.js"]
