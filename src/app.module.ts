@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { ConfigModule } from './config';
 import { DatabaseModule } from './database';
 import { CommonModule } from './common';
@@ -11,6 +12,12 @@ import { AppController } from './app.controller';
 @Module({
   imports: [
     ConfigModule,
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
     DatabaseModule,
     CommonModule,
     RedisModule,
