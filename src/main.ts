@@ -13,8 +13,6 @@ async function bootstrap() {
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // Global API prefix
-  app.setGlobalPrefix('api');
 
   // CORS for API Gateway
   app.enableCors({
