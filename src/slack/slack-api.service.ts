@@ -8,17 +8,16 @@ import { WebClient } from '@slack/web-api';
 import { eq } from 'drizzle-orm';
 import { TokenEncryptionService } from '../common';
 import { DrizzleService, slackWorkspaces } from '../database';
+import { SlackRateLimiterService } from './slack-rate-limiter.service';
+import { SlackErrorTrackerService } from './slack-error-tracker.service';
+import { withRetry, type SlackApiError } from './slack-retry.util';
 import type { SlackUser, SlackChannel } from './slack.types';
-
-interface SlackApiError extends Error {
-  code?: string;
-  data?: { error?: string };
-}
 
 interface CachedSlackClient {
   client: WebClient;
   tokenFromDb: string;
   cachedAtMs: number;
+  workspaceId: string;
 }
 
 const CACHE_TTL_FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -42,9 +41,61 @@ export class SlackApiService {
   constructor(
     private readonly drizzle: DrizzleService,
     private readonly tokenEncryption: TokenEncryptionService,
+    private readonly rateLimiter: SlackRateLimiterService,
+    private readonly errorTracker: SlackErrorTrackerService,
   ) {}
 
-  async getClientForOrg(organizationId: string): Promise<WebClient> {
+  /**
+   * Execute a Slack API call with rate limiting, retry logic, and error tracking
+   */
+  private async executeWithRateLimitAndRetry<T>(
+    workspaceId: string,
+    operationName: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    // Acquire rate limit token (wait up to 30s)
+    const acquired = await this.rateLimiter.acquireWithWait(workspaceId);
+    if (!acquired) {
+      const error = new InternalServerErrorException(
+        `Rate limit exceeded for Slack API: ${operationName}`,
+      );
+      this.errorTracker.trackError(workspaceId, operationName, error);
+      throw error;
+    }
+
+    try {
+      return await withRetry(operation, {
+        logger: this.logger,
+        operationName,
+        onRetryAfter: (seconds) => {
+          this.rateLimiter.setRetryAfter(workspaceId, seconds);
+        },
+      });
+    } catch (error) {
+      // Track the error for monitoring
+      this.errorTracker.trackError(workspaceId, operationName, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get workspace health status (for monitoring endpoints)
+   */
+  getWorkspaceHealth(workspaceId: string): {
+    rateLimitStatus: {
+      tokens: number;
+      isRateLimited: boolean;
+      retryAfterMs: number | null;
+    };
+    errorHealth: { healthy: boolean; reason?: string };
+  } {
+    return {
+      rateLimitStatus: this.rateLimiter.getBucketState(workspaceId),
+      errorHealth: this.errorTracker.isWorkspaceHealthy(workspaceId),
+    };
+  }
+
+  async getClientForOrg(organizationId: string): Promise<{ client: WebClient; workspaceId: string }> {
     const cached = this.clientCache.get(organizationId);
     const now = Date.now();
 
@@ -64,7 +115,7 @@ export class SlackApiService {
       now - cached.cachedAtMs < CACHE_TTL_FIVE_MINUTES_MS;
 
     if (cacheStillValid) {
-      return cached.client;
+      return { client: cached.client, workspaceId: cached.workspaceId };
     }
 
     const accessToken = this.tokenEncryption.decrypt(workspace.accessToken);
@@ -74,16 +125,21 @@ export class SlackApiService {
       client,
       tokenFromDb: workspace.accessToken,
       cachedAtMs: now,
+      workspaceId: workspace.id,
     });
 
-    return client;
+    return { client, workspaceId: workspace.id };
   }
 
   async listUsers(organizationId: string): Promise<SlackUser[]> {
-    const client = await this.getClientForOrg(organizationId);
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await client.users.list({});
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'users.list',
+        () => client.users.list({}),
+      );
 
       if (!result.ok || !result.members) {
         throw new BadRequestException('Slack API returned empty user list');
@@ -120,13 +176,18 @@ export class SlackApiService {
   }
 
   async listChannels(organizationId: string): Promise<SlackChannel[]> {
-    const client = await this.getClientForOrg(organizationId);
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await client.conversations.list({
-        types: 'public_channel,private_channel',
-        exclude_archived: true,
-      });
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.list',
+        () =>
+          client.conversations.list({
+            types: 'public_channel,private_channel',
+            exclude_archived: true,
+          }),
+      );
 
       if (!result.ok || !result.channels) {
         throw new BadRequestException('Slack API returned empty channel list');
@@ -154,16 +215,29 @@ export class SlackApiService {
     organizationId: string,
     channelId: string,
     text: string,
-    blocks?: Record<string, unknown>[],
+    options?: {
+      blocks?: Record<string, unknown>[];
+      threadTs?: string;
+      replyBroadcast?: boolean;
+    },
   ): Promise<string | null> {
-    const client = await this.getClientForOrg(organizationId);
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await client.chat.postMessage({
-        channel: channelId,
-        text,
-        ...(blocks && { blocks }),
-      } as Parameters<typeof client.chat.postMessage>[0]);
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'chat.postMessage',
+        () =>
+          client.chat.postMessage({
+            channel: channelId,
+            text,
+            ...(options?.blocks && { blocks: options.blocks }),
+            ...(options?.threadTs && { thread_ts: options.threadTs }),
+            ...(options?.replyBroadcast && {
+              reply_broadcast: options.replyBroadcast,
+            }),
+          } as Parameters<typeof client.chat.postMessage>[0]),
+      );
 
       if (!result.ok) {
         throw new BadRequestException(
@@ -190,14 +264,20 @@ export class SlackApiService {
     organizationId: string,
     slackUserId: string,
     text: string,
-    blocks?: Record<string, unknown>[],
-  ): Promise<string | null> {
-    const client = await this.getClientForOrg(organizationId);
+    options?: {
+      blocks?: Record<string, unknown>[];
+      threadTs?: string;
+    },
+  ): Promise<{ channelId: string; messageTs: string } | null> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const conversation = await client.conversations.open({
-        users: slackUserId,
-      });
+      // Open DM channel (rate limited)
+      const conversation = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.open',
+        () => client.conversations.open({ users: slackUserId }),
+      );
 
       if (!conversation.ok || !conversation.channel?.id) {
         throw new BadRequestException(
@@ -205,11 +285,20 @@ export class SlackApiService {
         );
       }
 
-      const result = await client.chat.postMessage({
-        channel: conversation.channel.id,
-        text,
-        ...(blocks && { blocks }),
-      } as Parameters<typeof client.chat.postMessage>[0]);
+      const channelId = conversation.channel.id;
+
+      // Send message (rate limited)
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'chat.postMessage',
+        () =>
+          client.chat.postMessage({
+            channel: channelId,
+            text,
+            ...(options?.blocks && { blocks: options.blocks }),
+            ...(options?.threadTs && { thread_ts: options.threadTs }),
+          } as Parameters<typeof client.chat.postMessage>[0]),
+      );
 
       if (!result.ok) {
         throw new BadRequestException(
@@ -217,7 +306,7 @@ export class SlackApiService {
         );
       }
 
-      return result.ts ?? null;
+      return result.ts ? { channelId, messageTs: result.ts } : null;
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
@@ -236,12 +325,14 @@ export class SlackApiService {
     organizationId: string,
     slackUserId: string,
   ): Promise<SlackUser | null> {
-    const client = await this.getClientForOrg(organizationId);
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await client.users.info({
-        user: slackUserId,
-      });
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'users.info',
+        () => client.users.info({ user: slackUserId }),
+      );
 
       if (!result.ok || !result.user) {
         return null;
@@ -275,5 +366,270 @@ export class SlackApiService {
 
   clearCache(organizationId: string): void {
     this.clientCache.delete(organizationId);
+  }
+
+  /**
+   * Clear rate limiter state for a workspace (e.g., on reconnect)
+   */
+  clearRateLimitState(workspaceId: string): void {
+    this.rateLimiter.clearWorkspace(workspaceId);
+  }
+
+  /**
+   * Get rate limit status for monitoring
+   */
+  getRateLimitStatus(workspaceId: string): {
+    tokens: number;
+    isRateLimited: boolean;
+    retryAfterMs: number | null;
+  } {
+    return this.rateLimiter.getBucketState(workspaceId);
+  }
+
+  async openModal(
+    organizationId: string,
+    triggerId: string,
+    view: Record<string, unknown>,
+  ): Promise<string | null> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'views.open',
+        () =>
+          client.views.open({
+            trigger_id: triggerId,
+            view: view as unknown as Parameters<
+              typeof client.views.open
+            >[0]['view'],
+          }),
+      );
+
+      if (!result.ok) {
+        throw new BadRequestException('Failed to open modal');
+      }
+
+      return (result.view as { id?: string })?.id ?? null;
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to open Slack modal: ${errorDetails}`);
+      throw new InternalServerErrorException(
+        `Failed to open modal: ${errorDetails}`,
+      );
+    }
+  }
+
+  async updateModal(
+    organizationId: string,
+    viewId: string,
+    view: Record<string, unknown>,
+  ): Promise<void> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'views.update',
+        () =>
+          client.views.update({
+            view_id: viewId,
+            view: view as unknown as Parameters<
+              typeof client.views.update
+            >[0]['view'],
+          }),
+      );
+
+      if (!result.ok) {
+        throw new BadRequestException('Failed to update modal');
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to update Slack modal: ${errorDetails}`);
+      throw new InternalServerErrorException(
+        `Failed to update modal: ${errorDetails}`,
+      );
+    }
+  }
+
+  async getClientForTeam(
+    teamId: string,
+  ): Promise<{ client: WebClient; workspaceId: string }> {
+    const [workspace] = await this.drizzle.db
+      .select()
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.teamId, teamId))
+      .limit(1);
+
+    if (!workspace) {
+      throw new BadRequestException('Slack workspace not found');
+    }
+
+    return this.getClientForOrg(workspace.organizationId);
+  }
+
+  async getWorkspaceByTeamId(
+    teamId: string,
+  ): Promise<{ id: string; organizationId: string } | null> {
+    const [workspace] = await this.drizzle.db
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.teamId, teamId))
+      .limit(1);
+
+    return workspace ?? null;
+  }
+
+  // ============================================================================
+  // AI Agent Streaming Methods (Phase 7)
+  // ============================================================================
+
+  /**
+   * Set the assistant thread status (e.g., "Thinking...", "Searching meetings...")
+   */
+  async setAssistantThreadStatus(
+    organizationId: string,
+    channelId: string,
+    threadTs: string,
+    status: string,
+  ): Promise<void> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'assistant.threads.setStatus',
+        () =>
+          client.apiCall('assistant.threads.setStatus', {
+            channel_id: channelId,
+            thread_ts: threadTs,
+            status,
+          }),
+      );
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to set assistant thread status: ${errorDetails}`);
+      // Non-critical, don't throw
+    }
+  }
+
+  /**
+   * Set suggested prompts for the assistant thread
+   */
+  async setAssistantSuggestedPrompts(
+    organizationId: string,
+    channelId: string,
+    threadTs: string,
+    prompts: Array<{ title: string; message: string }>,
+  ): Promise<void> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'assistant.threads.setSuggestedPrompts',
+        () =>
+          client.apiCall('assistant.threads.setSuggestedPrompts', {
+            channel_id: channelId,
+            thread_ts: threadTs,
+            prompts,
+          }),
+      );
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to set suggested prompts: ${errorDetails}`);
+      // Non-critical, don't throw
+    }
+  }
+
+  /**
+   * Set the assistant thread title
+   */
+  async setAssistantThreadTitle(
+    organizationId: string,
+    channelId: string,
+    threadTs: string,
+    title: string,
+  ): Promise<void> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'assistant.threads.setTitle',
+        () =>
+          client.apiCall('assistant.threads.setTitle', {
+            channel_id: channelId,
+            thread_ts: threadTs,
+            title,
+          }),
+      );
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to set thread title: ${errorDetails}`);
+      // Non-critical, don't throw
+    }
+  }
+
+  /**
+   * Get the bot's user ID for the workspace
+   */
+  async getBotUserId(organizationId: string): Promise<string | null> {
+    const [workspace] = await this.drizzle.db
+      .select({ botUserId: slackWorkspaces.botUserId })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.organizationId, organizationId))
+      .limit(1);
+
+    return workspace?.botUserId ?? null;
+  }
+
+  /**
+   * Get conversation history for a DM thread
+   */
+  async getConversationHistory(
+    organizationId: string,
+    channelId: string,
+    threadTs?: string,
+    limit = 10,
+  ): Promise<Array<{ user?: string; text?: string; ts: string; bot_id?: string }>> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.replies',
+        () =>
+          client.conversations.replies({
+            channel: channelId,
+            ts: threadTs ?? '',
+            limit,
+          }),
+      );
+
+      if (!result.ok || !result.messages) {
+        return [];
+      }
+
+      return result.messages.map((msg) => ({
+        user: msg.user,
+        text: msg.text,
+        ts: msg.ts ?? '',
+        bot_id: msg.bot_id,
+      }));
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.warn(`Failed to get conversation history: ${errorDetails}`);
+      return [];
+    }
   }
 }

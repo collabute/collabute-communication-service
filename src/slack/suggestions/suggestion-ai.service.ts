@@ -1,0 +1,468 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AiService } from '../../ai';
+import type {
+  AIRefinementInput,
+  AIRefinementOutput,
+  SlackBlock,
+  TriggerContext,
+  SuggestionRule,
+  Recipient,
+} from './suggestion.types';
+
+const DEFAULT_MODEL = 'groq/gpt-oss-120b';
+
+const SUGGESTION_SYSTEM_PROMPT = `You are a helpful assistant that crafts professional Slack messages for workplace communication.
+
+Given context about a trigger event (meeting ended, task assigned, etc.), craft a concise, friendly message suggesting what to share with teammates.
+
+Rules:
+- Keep messages under 200 characters
+- Use appropriate emoji sparingly (1-2 max)
+- Be professional but warm
+- Focus on the key information
+- Don't be overly formal or stiff
+
+Return JSON with this exact structure:
+{
+  "shouldSuggest": boolean,
+  "relevanceScore": number (0-1),
+  "message": string,
+  "reasoning": string (brief explanation)
+}
+
+Set shouldSuggest to false if the content isn't worth sharing (too trivial, no actionable info, etc.).`;
+
+/**
+ * AI Refinement Service
+ *
+ * Refines suggestion messages using AI when available, falling back
+ * to template-based message generation when no LLM is configured.
+ *
+ * Uses Vercel AI SDK with gateway pattern (same as meeting-service).
+ * Configure via AI_GATEWAY_API_KEY environment variable.
+ */
+@Injectable()
+export class SuggestionAIService {
+  private readonly logger = new Logger(SuggestionAIService.name);
+  private readonly model: string;
+
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly aiService: AiService,
+  ) {
+    this.model = this.configService.get<string>('AI_MODEL', DEFAULT_MODEL);
+
+    if (this.aiService.isAvailable()) {
+      this.logger.log(`AI refinement enabled with model: ${this.model}`);
+    } else {
+      this.logger.log('AI refinement disabled, using template-based messages');
+    }
+  }
+
+  /**
+   * Refine a suggestion using AI or template fallback
+   */
+  async refineSuggestion(input: AIRefinementInput): Promise<AIRefinementOutput> {
+    const { rule, context, recipients } = input;
+
+    if (this.aiService.isAvailable()) {
+      try {
+        return await this.refineWithAI(rule, context, recipients);
+      } catch (error) {
+        this.logger.warn('AI refinement failed, falling back to template', error);
+        return this.refineWithTemplate(rule, context, recipients);
+      }
+    }
+
+    return this.refineWithTemplate(rule, context, recipients);
+  }
+
+  /**
+   * AI-powered refinement using Vercel AI SDK
+   */
+  private async refineWithAI(
+    rule: SuggestionRule,
+    context: TriggerContext,
+    recipients: Recipient[],
+  ): Promise<AIRefinementOutput> {
+    this.logger.debug(`AI refinement for rule: ${rule.id}`);
+
+    const userPrompt = this.buildUserPrompt(rule, context, recipients);
+
+    const response = await this.aiService.generateText({
+      model: this.model,
+      messages: [
+        { role: 'system', content: SUGGESTION_SYSTEM_PROMPT },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.5,
+    });
+
+    // Parse JSON response
+    const parsed = this.parseAIResponse(response);
+
+    if (!parsed) {
+      this.logger.warn('Failed to parse AI response, falling back to template');
+      return this.refineWithTemplate(rule, context, recipients);
+    }
+
+    const blocks = this.generateBlocks(rule, context, parsed.message);
+
+    return {
+      shouldSuggest: parsed.shouldSuggest,
+      relevanceScore: Math.min(Math.max(parsed.relevanceScore, 0), 1),
+      message: parsed.message,
+      messageBlocks: blocks,
+      refinedRecipients: recipients,
+      reasoning: `AI: ${parsed.reasoning}`,
+    };
+  }
+
+  /**
+   * Build user prompt with context for AI
+   */
+  private buildUserPrompt(
+    rule: SuggestionRule,
+    context: TriggerContext,
+    recipients: Recipient[],
+  ): string {
+    const recipientList = recipients.map(r => `${r.type}: ${r.name}`).join(', ');
+
+    return JSON.stringify({
+      trigger: context.trigger,
+      ruleName: rule.name,
+      ruleDescription: rule.description,
+      suggestionType: rule.suggestionType,
+      recipients: recipientList,
+      context: {
+        type: context.contextType,
+        id: context.contextId,
+        metadata: context.metadata,
+      },
+    }, null, 2);
+  }
+
+  /**
+   * Parse AI JSON response with fallback
+   */
+  private parseAIResponse(response: string): {
+    shouldSuggest: boolean;
+    relevanceScore: number;
+    message: string;
+    reasoning: string;
+  } | null {
+    try {
+      // Try to extract JSON from response (may have markdown code blocks)
+      const jsonMatch = response.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) return null;
+
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      if (
+        typeof parsed.shouldSuggest !== 'boolean' ||
+        typeof parsed.relevanceScore !== 'number' ||
+        typeof parsed.message !== 'string'
+      ) {
+        return null;
+      }
+
+      return {
+        shouldSuggest: parsed.shouldSuggest,
+        relevanceScore: parsed.relevanceScore,
+        message: parsed.message,
+        reasoning: parsed.reasoning ?? 'No reasoning provided',
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Template-based refinement (fallback when no LLM)
+   */
+  private async refineWithTemplate(
+    rule: SuggestionRule,
+    context: TriggerContext,
+    recipients: Recipient[],
+  ): Promise<AIRefinementOutput> {
+    const message = this.generateMessage(rule, context);
+    const blocks = this.generateBlocks(rule, context, message);
+    const relevanceScore = this.calculateRelevance(rule, context);
+
+    return {
+      shouldSuggest: relevanceScore > 0.3,
+      relevanceScore,
+      message,
+      messageBlocks: blocks,
+      refinedRecipients: recipients,
+      reasoning: `Template-based: ${rule.name} triggered with score ${relevanceScore.toFixed(2)}`,
+    };
+  }
+
+  /**
+   * Generate human-readable message from rule and context
+   */
+  private generateMessage(rule: SuggestionRule, context: TriggerContext): string {
+    const { metadata } = context;
+
+    switch (rule.id) {
+      case 'meeting-share-summary':
+        return this.formatMeetingSummaryMessage(metadata);
+
+      case 'meeting-notify-absent':
+        return this.formatAbsentNotificationMessage(metadata);
+
+      case 'meeting-announce-decisions':
+        return this.formatDecisionsMessage(metadata);
+
+      case 'task-notify-assignee':
+        return this.formatTaskAssignmentMessage(metadata);
+
+      case 'task-created-channel':
+        return this.formatNewTaskMessage(metadata);
+
+      case 'action-items-channel':
+        return this.formatActionItemsMessage(metadata);
+
+      case 'action-items-assignees':
+        return this.formatActionItemAssigneeMessage(metadata);
+
+      case 'blocker-alert-manager':
+        return this.formatBlockerMessage(metadata);
+
+      case 'chat-share-answer':
+        return this.formatChatAnswerMessage(metadata);
+
+      default:
+        return rule.messageTemplate ?? 'Would you like to share this on Slack?';
+    }
+  }
+
+  private formatMeetingSummaryMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const title = metadata.meetingTitle ?? 'Meeting';
+    const participantCount = metadata.participants?.length ?? 0;
+    const summary = metadata.summary ?? '';
+
+    const preview = summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
+
+    return `📋 *${title}* just wrapped up with ${participantCount} participants.\n\n${preview}`;
+  }
+
+  private formatAbsentNotificationMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const names = metadata.absentMentioned?.join(', ') ?? 'team members';
+    const title = metadata.meetingTitle ?? 'the meeting';
+
+    return `Hey! You were mentioned in *${title}* but couldn't make it. Here's what you missed...`;
+  }
+
+  private formatDecisionsMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const decisions = metadata.decisions ?? [];
+    const title = metadata.meetingTitle ?? 'Meeting';
+
+    if (decisions.length === 0) {
+      return `Decisions from *${title}*`;
+    }
+
+    const decisionList = decisions
+      .slice(0, 3)
+      .map((d, i) => `${i + 1}. ${d}`)
+      .join('\n');
+
+    const moreText = decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
+
+    return `📢 *Decisions from ${title}*\n\n${decisionList}${moreText}`;
+  }
+
+  private formatTaskAssignmentMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const taskTitle = metadata.taskTitle ?? 'New task';
+    const priority = metadata.priority ?? '';
+    const dueDate = metadata.dueDate ?? '';
+
+    let message = `📌 You've been assigned: *${taskTitle}*`;
+
+    if (priority === 'URGENT' || priority === 'HIGH') {
+      message += ` ⚡️ _${priority} priority_`;
+    }
+
+    if (dueDate) {
+      message += `\n📅 Due: ${dueDate}`;
+    }
+
+    return message;
+  }
+
+  private formatNewTaskMessage(metadata: TriggerContext['metadata']): string {
+    const taskTitle = metadata.taskTitle ?? 'New task';
+    const priority = metadata.priority ?? '';
+    const assigneeName = metadata.assigneeName ?? '';
+
+    let message = `🆕 *New ${priority} priority task*: ${taskTitle}`;
+
+    if (assigneeName) {
+      message += `\n👤 Assigned to: ${assigneeName}`;
+    }
+
+    return message;
+  }
+
+  private formatActionItemsMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const items = metadata.actionItems ?? [];
+    const title = metadata.meetingTitle ?? 'Meeting';
+
+    if (items.length === 0) {
+      return `Action items from *${title}*`;
+    }
+
+    const itemList = items
+      .slice(0, 5)
+      .map((item) => {
+        const assignee = item.assigneeName ? ` → ${item.assigneeName}` : '';
+        return `• ${item.title}${assignee}`;
+      })
+      .join('\n');
+
+    return `📝 *${items.length} action items from ${title}*\n\n${itemList}`;
+  }
+
+  private formatActionItemAssigneeMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const items = metadata.actionItems ?? [];
+    const title = metadata.meetingTitle ?? 'the meeting';
+
+    const assignedItem = items.find((i) => i.assigneeId);
+    const itemTitle = assignedItem?.title ?? 'an action item';
+
+    return `📝 From *${title}*: You've got an action item - "${itemTitle}"`;
+  }
+
+  private formatBlockerMessage(metadata: TriggerContext['metadata']): string {
+    const blocker = metadata.blockerDescription ?? 'A blocker was identified';
+    const taskTitle = metadata.taskTitle ?? '';
+
+    let message = `🚧 *Blocker Alert*\n\n${blocker}`;
+
+    if (taskTitle) {
+      message += `\n\n_Blocking task: ${taskTitle}_`;
+    }
+
+    return message;
+  }
+
+  private formatChatAnswerMessage(
+    metadata: TriggerContext['metadata'],
+  ): string {
+    const question = metadata.question ?? '';
+    const answer = metadata.answer ?? '';
+
+    const preview = answer.length > 200 ? `${answer.slice(0, 200)}...` : answer;
+
+    if (question) {
+      return `💡 *Q:* ${question}\n\n*A:* ${preview}`;
+    }
+
+    return preview;
+  }
+
+  /**
+   * Generate Slack Block Kit blocks for rich formatting
+   */
+  private generateBlocks(
+    rule: SuggestionRule,
+    context: TriggerContext,
+    message: string,
+  ): SlackBlock[] {
+    const blocks: SlackBlock[] = [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: message,
+        },
+      },
+    ];
+
+    // Add context block for metadata
+    const contextElements = this.buildContextElements(context);
+    if (contextElements.length > 0) {
+      blocks.push({
+        type: 'context',
+        elements: contextElements,
+      });
+    }
+
+    return blocks;
+  }
+
+  private buildContextElements(
+    context: TriggerContext,
+  ): Array<{ type: string; text: string }> {
+    const elements: Array<{ type: string; text: string }> = [];
+    const { metadata } = context;
+
+    if (metadata.meetingTitle) {
+      elements.push({
+        type: 'mrkdwn',
+        text: `📅 *Meeting:* ${metadata.meetingTitle}`,
+      });
+    }
+
+    if (metadata.priority) {
+      const emoji =
+        metadata.priority === 'URGENT'
+          ? '🔴'
+          : metadata.priority === 'HIGH'
+            ? '🟠'
+            : '🟢';
+      elements.push({
+        type: 'mrkdwn',
+        text: `${emoji} ${metadata.priority}`,
+      });
+    }
+
+    return elements.slice(0, 3); // Slack limits context elements
+  }
+
+  /**
+   * Calculate relevance score for a suggestion (0-1)
+   */
+  private calculateRelevance(
+    rule: SuggestionRule,
+    context: TriggerContext,
+  ): number {
+    let score = 0.5; // Base score
+
+    // Priority boost
+    score += rule.priority / 200;
+
+    // Content richness boost
+    const { metadata } = context;
+
+    if (metadata.summary && metadata.summary.length > 100) score += 0.1;
+    if (metadata.decisions && metadata.decisions.length > 0) score += 0.1;
+    if (metadata.actionItems && metadata.actionItems.length > 0) score += 0.1;
+    if (metadata.priority === 'URGENT') score += 0.15;
+    if (metadata.priority === 'HIGH') score += 0.1;
+
+    // Cap at 1.0
+    return Math.min(score, 1.0);
+  }
+
+  /**
+   * Check if AI refinement is available
+   */
+  isAIEnabled(): boolean {
+    return this.aiService.isAvailable();
+  }
+}

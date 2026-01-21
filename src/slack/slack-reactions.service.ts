@@ -14,7 +14,7 @@ export class SlackReactionsService {
     timestamp: string,
     emoji: string,
   ): Promise<void> {
-    const client = await this.slackApi.getClientForOrg(organizationId);
+    const { client } = await this.slackApi.getClientForOrg(organizationId);
 
     try {
       const result = await client.reactions.add({
@@ -45,7 +45,7 @@ export class SlackReactionsService {
     timestamp: string,
     emoji: string,
   ): Promise<void> {
-    const client = await this.slackApi.getClientForOrg(organizationId);
+    const { client } = await this.slackApi.getClientForOrg(organizationId);
 
     try {
       const result = await client.reactions.remove({
@@ -75,7 +75,7 @@ export class SlackReactionsService {
     channel: string,
     timestamp: string,
   ): Promise<SlackReactionsResponse> {
-    const client = await this.slackApi.getClientForOrg(organizationId);
+    const { client } = await this.slackApi.getClientForOrg(organizationId);
 
     try {
       const result = await client.reactions.get({

@@ -65,6 +65,9 @@ export class SlackOAuthService {
       'pins:write',
       'bookmarks:read',
       'bookmarks:write',
+      // Phase 7 - AI Agent
+      'assistant:write',
+      'im:read',
     ].join(',');
 
     const params = new URLSearchParams({
@@ -184,5 +187,23 @@ export class SlackOAuthService {
 
   isConfigured(): boolean {
     return Boolean(this.clientId && this.clientSecret);
+  }
+
+  async getInstallation(organizationId: string): Promise<{
+    teamId: string;
+    teamName: string;
+    installedAt: Date | null;
+  } | null> {
+    const [workspace] = await this.drizzle.db
+      .select({
+        teamId: slackWorkspaces.teamId,
+        teamName: slackWorkspaces.teamName,
+        installedAt: slackWorkspaces.createdAt,
+      })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.organizationId, organizationId))
+      .limit(1);
+
+    return workspace ?? null;
   }
 }

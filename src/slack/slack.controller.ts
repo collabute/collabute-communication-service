@@ -38,7 +38,7 @@ import {
   type UserMatchResult,
 } from './slack.types';
 
-@Controller('api/slack')
+@Controller('slack')
 @UseGuards(InternalAuthGuard)
 export class SlackController {
   private readonly logger = new Logger(SlackController.name);
@@ -50,6 +50,55 @@ export class SlackController {
     private readonly reactionsService: SlackReactionsService,
     private readonly configService: ConfigService,
   ) {}
+
+  @Get('status')
+  async getStatus(@CurrentUser() user: RequestUser): Promise<{
+    connected: boolean;
+    workspaceName: string | null;
+    workspaceId: string | null;
+    installedAt: string | null;
+  }> {
+    if (!user.organizationId) {
+      return {
+        connected: false,
+        workspaceName: null,
+        workspaceId: null,
+        installedAt: null,
+      };
+    }
+
+    const installation = await this.oauthService.getInstallation(user.organizationId);
+    if (!installation) {
+      return {
+        connected: false,
+        workspaceName: null,
+        workspaceId: null,
+        installedAt: null,
+      };
+    }
+
+    return {
+      connected: true,
+      workspaceName: installation.teamName,
+      workspaceId: installation.teamId,
+      installedAt: installation.installedAt?.toISOString() ?? null,
+    };
+  }
+
+  @Get('oauth/install-url')
+  getInstallUrl(@CurrentUser() user: RequestUser): { url: string } {
+    if (!this.oauthService.isConfigured()) {
+      throw new BadRequestException('Slack integration is not configured');
+    }
+
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    this.logger.log(`Getting Slack OAuth URL for org ${user.organizationId}`);
+    const url = this.oauthService.getInstallUrl(user.organizationId);
+    return { url };
+  }
 
   @Get('oauth/install')
   initiateOAuth(@CurrentUser() user: RequestUser, @Res() res: Response): void {
@@ -140,7 +189,7 @@ export class SlackController {
       user.organizationId,
       validated.channelId,
       validated.text,
-      validated.blocks,
+      { blocks: validated.blocks },
     );
 
     return { messageTs };
@@ -150,21 +199,24 @@ export class SlackController {
   async sendDm(
     @CurrentUser() user: RequestUser,
     @Body() input: SendDmInput,
-  ): Promise<{ messageTs: string | null }> {
+  ): Promise<{ messageTs: string | null; channelId?: string }> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');
     }
 
     const validated = SendDmSchema.parse(input);
     this.logger.debug(`Sending Slack DM to user ${validated.slackUserId}`);
-    const messageTs = await this.apiService.sendDirectMessage(
+    const result = await this.apiService.sendDirectMessage(
       user.organizationId,
       validated.slackUserId,
       validated.text,
-      validated.blocks,
+      { blocks: validated.blocks },
     );
 
-    return { messageTs };
+    return {
+      messageTs: result?.messageTs ?? null,
+      channelId: result?.channelId,
+    };
   }
 
   @Post('reactions/add')

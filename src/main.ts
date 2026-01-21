@@ -5,7 +5,10 @@ import { HttpExceptionFilter } from './common';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    // Enable raw body for Slack signature verification
+    rawBody: true,
+  });
 
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());

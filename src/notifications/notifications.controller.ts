@@ -24,7 +24,7 @@ import {
   type RetryNotificationInput,
 } from './notifications.types';
 
-@Controller('api/notifications')
+@Controller('notifications')
 @UseGuards(InternalAuthGuard)
 export class NotificationsController {
   private readonly logger = new Logger(NotificationsController.name);

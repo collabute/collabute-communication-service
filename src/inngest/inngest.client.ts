@@ -1,10 +1,57 @@
 import { Inngest, EventSchemas } from 'inngest';
-import type { NotificationSentEventData } from './inngest.types';
+import type {
+  NotificationSentEventData,
+  SlackReactionEventData,
+  SlackAppMentionEventData,
+  SlackMessageEventData,
+  SlackAppUninstalledEventData,
+  SlackTokensRevokedEventData,
+  SuggestionGenerateEventData,
+  SuggestionCreatedEventData,
+  SuggestionSentEventData,
+  SuggestionSkippedEventData,
+  SuggestionReadyNotificationData,
+} from './inngest.types';
 
 // Define event schemas for type safety
 type CommunicationEvents = {
   'communication/notification.sent': {
     data: NotificationSentEventData;
+  };
+  'slack/reaction.added': {
+    data: SlackReactionEventData;
+  };
+  'slack/reaction.removed': {
+    data: SlackReactionEventData;
+  };
+  'slack/app.mention': {
+    data: SlackAppMentionEventData;
+  };
+  'slack/message.received': {
+    data: SlackMessageEventData;
+  };
+  'slack/app.uninstalled': {
+    data: SlackAppUninstalledEventData;
+  };
+  'slack/tokens.revoked': {
+    data: SlackTokensRevokedEventData;
+  };
+  // Suggestion events
+  'suggestion/generate': {
+    data: SuggestionGenerateEventData;
+  };
+  'suggestion/created': {
+    data: SuggestionCreatedEventData;
+  };
+  'suggestion/sent': {
+    data: SuggestionSentEventData;
+  };
+  'suggestion/skipped': {
+    data: SuggestionSkippedEventData;
+  };
+  // Cross-service notification event (meeting service listens)
+  'notification/suggestion.ready': {
+    data: SuggestionReadyNotificationData;
   };
 };
 

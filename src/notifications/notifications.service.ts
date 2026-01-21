@@ -3,19 +3,22 @@ import {
   Logger,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { desc, eq, inArray } from 'drizzle-orm';
 import {
   DrizzleService,
   meetings,
   slackIdentities,
+  slackMessageThreads,
+  slackWorkspaces,
   taskNotifications,
   tasks,
   users,
   type NotificationChannel,
   type NotificationStatus,
 } from '../database';
-import { SlackApiService } from '../slack';
+import { SlackApiService, SuggestionService } from '../slack';
 import { InngestService } from '../inngest';
 import type { NotificationResponse } from './notifications.types';
 
@@ -27,6 +30,7 @@ export class NotificationsService {
     private readonly drizzle: DrizzleService,
     private readonly slackApi: SlackApiService,
     private readonly inngestService: InngestService,
+    @Optional() private readonly suggestionService?: SuggestionService,
   ) {}
 
   async sendTaskNotification(
@@ -39,6 +43,7 @@ export class NotificationsService {
         meetingOrgId: meetings.organizationId,
         assigneeId: users.id,
         slackUserId: slackIdentities.slackUserId,
+        workspaceId: slackIdentities.workspaceId,
       })
       .from(tasks)
       .innerJoin(meetings, eq(tasks.meetingId, meetings.id))
@@ -55,7 +60,7 @@ export class NotificationsService {
       throw new ForbiddenException('Cannot send notification for this task');
     }
 
-    if (!result.slackUserId || !result.assigneeId) {
+    if (!result.slackUserId || !result.assigneeId || !result.workspaceId) {
       this.logger.warn(`No Slack identity for task ${taskId} assignee`);
       return null;
     }
@@ -71,22 +76,38 @@ export class NotificationsService {
 
     try {
       const message = this.formatTaskMessage(result.task);
-      const messageTs = await this.slackApi.sendDirectMessage(
+      const dmResult = await this.slackApi.sendDirectMessage(
         organizationId,
         result.slackUserId,
         message.text,
-        message.blocks,
+        { blocks: message.blocks },
       );
+
+      if (!dmResult) {
+        throw new Error('Failed to send DM - no response from Slack');
+      }
 
       const [updated] = await this.drizzle.db
         .update(taskNotifications)
         .set({
           status: 'SENT',
           sentAt: new Date(),
-          slackMessageTs: messageTs,
+          slackChannelId: dmResult.channelId,
+          slackMessageTs: dmResult.messageTs,
         })
         .where(eq(taskNotifications.id, notification.id))
         .returning();
+
+      // Track thread for bidirectional sync
+      await this.drizzle.db
+        .insert(slackMessageThreads)
+        .values({
+          channelId: dmResult.channelId,
+          messageTs: dmResult.messageTs,
+          workspaceId: result.workspaceId,
+          taskId,
+        })
+        .onConflictDoNothing();
 
       // Emit event for real-time updates via Inngest → Meeting Service WebSocket
       await this.inngestService.emitNotificationSent({
@@ -95,6 +116,14 @@ export class NotificationsService {
         channel: 'SLACK_DM',
         status: 'SENT',
       });
+
+      // Trigger AI suggestion for additional sharing (e.g., post to team channel)
+      await this.triggerTaskAssignedSuggestion(
+        taskId,
+        organizationId,
+        result.assigneeId,
+        result.task,
+      );
 
       this.logger.log(`Notification sent for task ${taskId}`);
       return this.mapToNotificationResponse(updated);
@@ -164,6 +193,7 @@ export class NotificationsService {
         task: tasks,
         assigneeId: users.id,
         slackUserId: slackIdentities.slackUserId,
+        workspaceId: slackIdentities.workspaceId,
       })
       .from(tasks)
       .innerJoin(meetings, eq(tasks.meetingId, meetings.id))
@@ -174,25 +204,42 @@ export class NotificationsService {
     let notificationsSent = 0;
 
     for (const result of taskResults) {
-      if (!result.slackUserId || !result.assigneeId) {
+      if (!result.slackUserId || !result.assigneeId || !result.workspaceId) {
         continue;
       }
 
       try {
         const message = this.formatTaskMessage(result.task);
-        await this.slackApi.sendDirectMessage(
+        const dmResult = await this.slackApi.sendDirectMessage(
           organizationId,
           result.slackUserId,
           message.text,
-          message.blocks,
+          { blocks: message.blocks },
         );
+
+        if (!dmResult) {
+          throw new Error('No response from Slack');
+        }
 
         await this.drizzle.db.insert(taskNotifications).values({
           taskId: result.task.id,
           channel: 'SLACK_DM',
           status: 'SENT',
           sentAt: new Date(),
+          slackChannelId: dmResult.channelId,
+          slackMessageTs: dmResult.messageTs,
         });
+
+        // Track thread for bidirectional sync
+        await this.drizzle.db
+          .insert(slackMessageThreads)
+          .values({
+            channelId: dmResult.channelId,
+            messageTs: dmResult.messageTs,
+            workspaceId: result.workspaceId,
+            taskId: result.task.id,
+          })
+          .onConflictDoNothing();
 
         // Emit event for real-time updates
         await this.inngestService.emitNotificationSent({
@@ -305,5 +352,61 @@ export class NotificationsService {
       errorMessage: notification.errorMessage,
       createdAt: notification.createdAt,
     };
+  }
+
+  /**
+   * Trigger AI-powered suggestion for task assignment
+   * Queues async processing to suggest sharing to team channels
+   */
+  private async triggerTaskAssignedSuggestion(
+    taskId: string,
+    organizationId: string,
+    assigneeId: string,
+    task: {
+      id: string;
+      title: string;
+      description: string | null;
+      priority: string;
+      dueDate: Date | null;
+      assigneeId: string | null;
+    },
+  ): Promise<void> {
+    if (!this.suggestionService) {
+      return;
+    }
+
+    try {
+      // Get assignee name for better suggestion context
+      const [assignee] = await this.drizzle.db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, assigneeId))
+        .limit(1);
+
+      await this.suggestionService.triggerSuggestion({
+        trigger: 'task.assigned',
+        organizationId,
+        userId: assigneeId,
+        contextType: 'task',
+        contextId: taskId,
+        metadata: {
+          taskId: task.id,
+          taskTitle: task.title,
+          taskDescription: task.description ?? undefined,
+          assigneeId,
+          assigneeName: assignee?.name ?? undefined,
+          priority: task.priority,
+          dueDate: task.dueDate?.toISOString(),
+        },
+      });
+
+      this.logger.debug(`Queued suggestion generation for task ${taskId}`);
+    } catch (error) {
+      // Don't fail the notification if suggestion fails
+      this.logger.warn(
+        `Failed to trigger suggestion for task ${taskId}`,
+        error,
+      );
+    }
   }
 }
