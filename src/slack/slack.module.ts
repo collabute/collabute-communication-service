@@ -16,7 +16,7 @@ import { SlackErrorTrackerService } from './slack-error-tracker.service';
 // AI
 import { AiModule } from '../ai';
 // Agent services (Phase 7)
-import { SlackAgentModule } from './agent';
+import { SlackAgentService, IntentParserService } from './agent';
 // Suggestion services
 import { SuggestionController } from './suggestions/suggestion.controller';
 import { SuggestionService } from './suggestions/suggestion.service';
@@ -25,7 +25,7 @@ import { SuggestionAIService } from './suggestions/suggestion-ai.service';
 import { RecipientResolverService } from './suggestions/recipient-resolver.service';
 
 @Module({
-  imports: [AiModule, SlackAgentModule],
+  imports: [AiModule],
   controllers: [
     SlackController,
     SlackEventsController,
@@ -49,6 +49,9 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SuggestionRulesService,
     SuggestionAIService,
     RecipientResolverService,
+    // Agent services (Phase 7)
+    SlackAgentService,
+    IntentParserService,
   ],
   exports: [
     SlackRateLimiterService,
@@ -63,8 +66,9 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,
-    // Agent services (Phase 7) - re-export the module to make its exports available
-    SlackAgentModule,
+    // Agent services (Phase 7)
+    SlackAgentService,
+    IntentParserService,
   ],
 })
 export class SlackModule {}
