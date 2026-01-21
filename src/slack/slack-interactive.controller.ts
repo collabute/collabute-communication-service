@@ -7,7 +7,7 @@ import {
   HttpStatus,
   UseGuards,
 } from '@nestjs/common';
-import { SlackSignatureGuard } from '../common';
+import { Public, SlackSignatureGuard } from '../common';
 import { SlackInteractiveService } from './slack-interactive.service';
 import {
   SlackInteractivePayloadSchema,
@@ -20,6 +20,7 @@ interface InteractiveRequestBody {
 }
 
 @Controller('slack/interactive')
+@Public()
 export class SlackInteractiveController {
   private readonly logger = new Logger(SlackInteractiveController.name);
 

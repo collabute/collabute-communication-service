@@ -26,9 +26,11 @@ export class SlackOAuthService {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret =
       this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
-    const appUrl =
-      this.configService.get<string>('APP_URL') ?? 'http://localhost:3003';
-    this.redirectUri = `${appUrl}/api/slack/oauth/callback`;
+    // Use GATEWAY_URL for OAuth redirect since all external traffic goes through the gateway
+    // Gateway strips /api prefix before forwarding to this service
+    const gatewayUrl =
+      this.configService.get<string>('GATEWAY_URL') ?? 'http://localhost:3000';
+    this.redirectUri = `${gatewayUrl}/api/slack/oauth/callback`;
   }
 
   getInstallUrl(organizationId: string): string {

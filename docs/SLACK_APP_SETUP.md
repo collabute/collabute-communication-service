@@ -68,14 +68,14 @@ assistant:write
 
 ### Redirect URLs
 
-Add your OAuth redirect URL:
+Add your OAuth redirect URL (this is your **gateway** URL, not the communication service directly):
 ```
-https://your-domain.com/api/slack/oauth/callback
+https://api.collabute.com/api/slack/oauth/callback
 ```
 
-For local development:
+For local development (gateway runs on port 3000):
 ```
-http://localhost:3002/api/slack/oauth/callback
+http://localhost:3000/api/slack/oauth/callback
 ```
 
 ---
@@ -219,8 +219,12 @@ SLACK_CLIENT_ID=your-client-id
 SLACK_CLIENT_SECRET=your-client-secret
 SLACK_SIGNING_SECRET=your-signing-secret
 
-# OAuth Settings
-SLACK_REDIRECT_URI=https://your-domain.com/api/slack/oauth/callback
+# Gateway URL (used for OAuth redirect - all traffic goes through gateway)
+# The OAuth redirect URI is constructed as: {GATEWAY_URL}/api/slack/oauth/callback
+GATEWAY_URL=https://api.collabute.com
+
+# For local development:
+# GATEWAY_URL=http://localhost:3000
 
 # Optional: Default bot token for testing (not recommended for production)
 # SLACK_BOT_TOKEN=xoxb-your-bot-token

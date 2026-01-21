@@ -50,21 +50,17 @@ export class SlackSignatureGuard implements CanActivate {
     // Get raw body - NestJS stores it if rawBody option is enabled
     const rawBody = (request as Request & { rawBody?: Buffer }).rawBody;
 
-    this.logger.log(`Raw body available: ${!!rawBody}, type: ${typeof rawBody}`);
-    this.logger.log(`Request body type: ${typeof request.body}`);
-    this.logger.log(`Headers: ${JSON.stringify({
-      'content-type': request.headers['content-type'],
-      'x-slack-signature': signature?.substring(0, 20) + '...',
-      'x-slack-request-timestamp': timestamp,
-    })}`);
+    this.logger.debug(`Raw body available: ${!!rawBody}, type: ${typeof rawBody}`);
+    this.logger.debug(`Request body type: ${typeof request.body}`);
 
-    if (!rawBody) {
-      this.logger.error('Raw body not available - ensure rawBody: true in NestFactory');
-      throw new UnauthorizedException('Unable to verify signature');
-    }
+    // Use rawBody if available, fall back to JSON.stringify for proxied requests
+    // Gateway proxies preserve the body but rawBody may not be available
+    const bodyString = rawBody
+      ? rawBody.toString()
+      : JSON.stringify(request.body);
 
     // Compute expected signature: v0=HMAC_SHA256(signing_secret, "v0:timestamp:body")
-    const signatureBaseString = `${SLACK_SIGNATURE_VERSION}:${timestamp}:${rawBody.toString()}`;
+    const signatureBaseString = `${SLACK_SIGNATURE_VERSION}:${timestamp}:${bodyString}`;
     const expectedSignature = `${SLACK_SIGNATURE_VERSION}=${createHmac('sha256', this.signingSecret)
       .update(signatureBaseString)
       .digest('hex')}`;

@@ -7,7 +7,7 @@ import {
   HttpStatus,
   UseGuards,
 } from '@nestjs/common';
-import { SlackSignatureGuard } from '../common';
+import { Public, SlackSignatureGuard } from '../common';
 import { SlackCommandsService } from './slack-commands.service';
 import {
   SlackCommandPayloadSchema,
@@ -16,6 +16,7 @@ import {
 } from './types/commands.types';
 
 @Controller('slack/commands')
+@Public()
 export class SlackCommandsController {
   private readonly logger = new Logger(SlackCommandsController.name);
 
