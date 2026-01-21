@@ -50,9 +50,9 @@ export class SlackSignatureGuard implements CanActivate {
     // Get raw body - NestJS stores it if rawBody option is enabled
     const rawBody = (request as Request & { rawBody?: Buffer }).rawBody;
 
-    this.logger.debug(`Raw body available: ${!!rawBody}, type: ${typeof rawBody}`);
-    this.logger.debug(`Request body type: ${typeof request.body}`);
-    this.logger.debug(`Headers: ${JSON.stringify({
+    this.logger.log(`Raw body available: ${!!rawBody}, type: ${typeof rawBody}`);
+    this.logger.log(`Request body type: ${typeof request.body}`);
+    this.logger.log(`Headers: ${JSON.stringify({
       'content-type': request.headers['content-type'],
       'x-slack-signature': signature?.substring(0, 20) + '...',
       'x-slack-request-timestamp': timestamp,
