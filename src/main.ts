@@ -10,6 +10,12 @@ async function bootstrap() {
     rawBody: true,
   });
 
+  // Log all incoming requests
+  app.use((req: any, res: any, next: any) => {
+    logger.log(`[HTTP] ${req.method} ${req.url}`);
+    next();
+  });
+
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 

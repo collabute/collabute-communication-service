@@ -22,6 +22,8 @@ export class SlackSignatureGuard implements CanActivate {
   }
 
   canActivate(context: ExecutionContext): boolean {
+    this.logger.log('SlackSignatureGuard.canActivate() called');
+
     if (!this.signingSecret) {
       this.logger.warn('SLACK_SIGNING_SECRET not configured, rejecting request');
       throw new UnauthorizedException('Slack integration not configured');
