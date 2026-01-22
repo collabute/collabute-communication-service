@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ConfigModule } from './config';
 import { DatabaseModule } from './database';
-import { CommonModule } from './common';
+import { CommonModule, ClientsModule } from './common';
 import { RedisModule } from './redis';
 import { InngestModule } from './inngest';
 import { SlackModule } from './slack';
@@ -20,6 +20,7 @@ import { AppController } from './app.controller';
     ]),
     DatabaseModule,
     CommonModule,
+    ClientsModule,
     RedisModule,
     InngestModule,
     SlackModule,

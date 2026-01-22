@@ -1,0 +1,199 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Query,
+  Param,
+  Body,
+  Headers,
+  UseGuards,
+  BadRequestException,
+} from '@nestjs/common';
+import { InternalServiceGuard } from '../../common/guards';
+import { SlackInternalService } from './slack-internal.service';
+
+/**
+ * Internal API endpoints for Slack data access.
+ * Used by Meeting Service AI tools.
+ *
+ * All endpoints require:
+ * - x-internal-service-key header (service authentication)
+ * - x-organization-id header (data scoping)
+ */
+@Controller('internal/slack')
+@UseGuards(InternalServiceGuard)
+export class SlackInternalController {
+  constructor(private readonly slackInternal: SlackInternalService) {}
+
+  /**
+   * GET /internal/slack/conversations
+   * Get messages from a channel or DM
+   */
+  @Get('conversations')
+  async getConversations(
+    @Headers('x-organization-id') organizationId: string,
+    @Query('channelId') channelId: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    if (!channelId) {
+      throw new BadRequestException('channelId is required');
+    }
+
+    const limit = limitStr ? parseInt(limitStr, 10) : 20;
+    if (isNaN(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit must be between 1 and 100');
+    }
+
+    return this.slackInternal.getConversations(organizationId, channelId, limit);
+  }
+
+  /**
+   * GET /internal/slack/search
+   * Search messages across workspace
+   */
+  @Get('search')
+  async searchMessages(
+    @Headers('x-organization-id') organizationId: string,
+    @Query('query') query: string,
+    @Query('channelId') channelId?: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    if (!query || query.trim().length === 0) {
+      throw new BadRequestException('query is required');
+    }
+
+    const limit = limitStr ? parseInt(limitStr, 10) : 20;
+    if (isNaN(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('limit must be between 1 and 100');
+    }
+
+    return this.slackInternal.searchMessages(organizationId, query.trim(), {
+      channelId,
+      limit,
+    });
+  }
+
+  /**
+   * GET /internal/slack/channels
+   * List channels user has access to
+   */
+  @Get('channels')
+  async listChannels(
+    @Headers('x-organization-id') organizationId: string,
+    @Query('includePrivate') includePrivateStr?: string,
+  ) {
+    const includePrivate = includePrivateStr !== 'false';
+    return this.slackInternal.listChannels(organizationId, includePrivate);
+  }
+
+  /**
+   * GET /internal/slack/channels/:channelId
+   * Get channel details
+   */
+  @Get('channels/:channelId')
+  async getChannelInfo(
+    @Headers('x-organization-id') organizationId: string,
+    @Param('channelId') channelId: string,
+  ) {
+    if (!channelId) {
+      throw new BadRequestException('channelId is required');
+    }
+
+    return this.slackInternal.getChannelInfo(organizationId, channelId);
+  }
+
+  /**
+   * GET /internal/slack/users
+   * List workspace users
+   */
+  @Get('users')
+  async listUsers(
+    @Headers('x-organization-id') organizationId: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    const limit = limitStr ? parseInt(limitStr, 10) : 100;
+    if (isNaN(limit) || limit < 1 || limit > 500) {
+      throw new BadRequestException('limit must be between 1 and 500');
+    }
+
+    return this.slackInternal.listUsers(organizationId, limit);
+  }
+
+  /**
+   * GET /internal/slack/users/:userId
+   * Get user details
+   */
+  @Get('users/:userId')
+  async getUserInfo(
+    @Headers('x-organization-id') organizationId: string,
+    @Param('userId') userId: string,
+  ) {
+    if (!userId) {
+      throw new BadRequestException('userId is required');
+    }
+
+    return this.slackInternal.getUserInfo(organizationId, userId);
+  }
+
+  /**
+   * GET /internal/slack/threads/:channelId/:threadTs
+   * Get thread replies
+   */
+  @Get('threads/:channelId/:threadTs')
+  async getThreadReplies(
+    @Headers('x-organization-id') organizationId: string,
+    @Param('channelId') channelId: string,
+    @Param('threadTs') threadTs: string,
+    @Query('limit') limitStr?: string,
+  ) {
+    if (!channelId || !threadTs) {
+      throw new BadRequestException('channelId and threadTs are required');
+    }
+
+    const limit = limitStr ? parseInt(limitStr, 10) : 50;
+    if (isNaN(limit) || limit < 1 || limit > 200) {
+      throw new BadRequestException('limit must be between 1 and 200');
+    }
+
+    return this.slackInternal.getThreadReplies(
+      organizationId,
+      channelId,
+      threadTs,
+      limit,
+    );
+  }
+
+  /**
+   * POST /internal/slack/messages
+   * Send a message to a channel or DM
+   */
+  @Post('messages')
+  async sendMessage(
+    @Headers('x-organization-id') organizationId: string,
+    @Body()
+    body: {
+      channelId: string;
+      text: string;
+      threadTs?: string;
+    },
+  ) {
+    if (!body.channelId) {
+      throw new BadRequestException('channelId is required');
+    }
+
+    if (!body.text || body.text.trim().length === 0) {
+      throw new BadRequestException('text is required');
+    }
+
+    if (body.text.length > 4000) {
+      throw new BadRequestException('text must be 4000 characters or less');
+    }
+
+    return this.slackInternal.sendMessage(
+      organizationId,
+      body.channelId,
+      body.text.trim(),
+      body.threadTs,
+    );
+  }
+}

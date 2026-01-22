@@ -123,7 +123,9 @@ export class RecipientResolverService {
   /**
    * Resolve people who were mentioned but absent
    */
-  private async resolveMentioned(context: TriggerContext): Promise<Recipient[]> {
+  private async resolveMentioned(
+    context: TriggerContext,
+  ): Promise<Recipient[]> {
     const { participants, absentMentioned } = context.metadata;
 
     if (!absentMentioned || absentMentioned.length === 0) {
@@ -132,9 +134,11 @@ export class RecipientResolverService {
     }
 
     // Find absent mentioned users from participants list
-    const absentParticipants = participants?.filter(
-      (p: ParticipantInfo) => !p.wasPresent && absentMentioned.includes(p.name),
-    ) ?? [];
+    const absentParticipants =
+      participants?.filter(
+        (p: ParticipantInfo) =>
+          !p.wasPresent && absentMentioned.includes(p.name),
+      ) ?? [];
 
     const recipients: Recipient[] = [];
 
@@ -165,7 +169,8 @@ export class RecipientResolverService {
     const { relevantChannels } = context.metadata;
 
     // Try to find a relevant channel from context
-    const preferredChannel = relevantChannels?.[0] ?? fallbackChannel ?? 'general';
+    const preferredChannel =
+      relevantChannels?.[0] ?? fallbackChannel ?? 'general';
 
     const channel = await this.findChannel(
       preferredChannel,
@@ -297,7 +302,10 @@ export class RecipientResolverService {
         slackUsername: identity.slackUsername,
       };
     } catch (error) {
-      this.logger.error(`Failed to get Slack identity for user ${userId}`, error);
+      this.logger.error(
+        `Failed to get Slack identity for user ${userId}`,
+        error,
+      );
       return null;
     }
   }

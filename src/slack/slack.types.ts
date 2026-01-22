@@ -43,6 +43,30 @@ export interface SlackChannel {
   isMember: boolean;
 }
 
+export interface SlackChannelInfo extends SlackChannel {
+  topic?: string;
+  purpose?: string;
+  memberCount?: number;
+  created?: number;
+}
+
+export interface SlackMessage {
+  ts: string;
+  text: string;
+  userId?: string;
+  userName?: string;
+  channelId: string;
+  channelName?: string;
+  threadTs?: string;
+  replyCount?: number;
+  timestamp: string;
+}
+
+export interface SlackSearchResult {
+  messages: SlackMessage[];
+  total: number;
+}
+
 export interface SlackWorkspaceInfo {
   id: string;
   teamId: string;

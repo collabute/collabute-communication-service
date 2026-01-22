@@ -1,0 +1,437 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { SlackApiService } from '../slack-api.service';
+import type {
+  SlackUser,
+  SlackChannel,
+  SlackChannelInfo,
+  SlackMessage,
+  SlackSearchResult,
+} from '../slack.types';
+
+export interface SlackConversationsResult {
+  type: 'slack_conversations';
+  channelId: string;
+  channelName?: string;
+  messages: SlackMessage[];
+  hasMore: boolean;
+  error?: string;
+}
+
+export interface SlackSearchMessagesResult {
+  type: 'slack_search';
+  query: string;
+  messages: SlackMessage[];
+  total: number;
+  error?: string;
+}
+
+export interface SlackChannelsResult {
+  type: 'slack_channels';
+  channels: SlackChannel[];
+  error?: string;
+}
+
+export interface SlackChannelInfoResult {
+  type: 'slack_channel_info';
+  channel: SlackChannelInfo | null;
+  error?: string;
+}
+
+export interface SlackUsersResult {
+  type: 'slack_users';
+  users: SlackUser[];
+  error?: string;
+}
+
+export interface SlackUserInfoResult {
+  type: 'slack_user_info';
+  user: SlackUser | null;
+  error?: string;
+}
+
+export interface SlackThreadRepliesResult {
+  type: 'slack_thread_replies';
+  channelId: string;
+  threadTs: string;
+  messages: SlackMessage[];
+  error?: string;
+}
+
+export interface SlackSendMessageResult {
+  type: 'slack_send_message';
+  success: boolean;
+  channelId: string;
+  messageTs?: string;
+  error?: string;
+}
+
+/**
+ * Internal service for Slack data access.
+ * Used by Meeting Service AI tools via HTTP.
+ */
+@Injectable()
+export class SlackInternalService {
+  private readonly logger = new Logger(SlackInternalService.name);
+
+  constructor(private readonly slackApi: SlackApiService) {}
+
+  /**
+   * Get messages from a channel or DM
+   */
+  async getConversations(
+    organizationId: string,
+    channelId: string,
+    limit = 20,
+  ): Promise<SlackConversationsResult> {
+    try {
+      // Get channel info for name
+      const channelInfo = await this.slackApi.getChannelInfo(
+        organizationId,
+        channelId,
+      );
+
+      const result = await this.slackApi.getConversationMessages(
+        organizationId,
+        channelId,
+        limit,
+      );
+
+      // Enrich messages with user names
+      const enrichedMessages = await this.enrichMessagesWithUserNames(
+        organizationId,
+        result.messages,
+      );
+
+      return {
+        type: 'slack_conversations',
+        channelId,
+        channelName: channelInfo?.name,
+        messages: enrichedMessages,
+        hasMore: result.hasMore,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to get conversations: ${message}`);
+      return {
+        type: 'slack_conversations',
+        channelId,
+        messages: [],
+        hasMore: false,
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * Search messages across workspace
+   */
+  async searchMessages(
+    organizationId: string,
+    query: string,
+    options?: {
+      channelId?: string;
+      limit?: number;
+    },
+  ): Promise<SlackSearchMessagesResult> {
+    try {
+      const result = await this.slackApi.searchMessages(organizationId, query, {
+        channelId: options?.channelId,
+        limit: options?.limit ?? 20,
+        sort: 'timestamp',
+        sortDir: 'desc',
+      });
+
+      return {
+        type: 'slack_search',
+        query,
+        messages: result.messages,
+        total: result.total,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to search messages: ${message}`);
+      return {
+        type: 'slack_search',
+        query,
+        messages: [],
+        total: 0,
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * List channels user has access to
+   */
+  async listChannels(
+    organizationId: string,
+    includePrivate = true,
+  ): Promise<SlackChannelsResult> {
+    try {
+      const channels = await this.slackApi.listChannels(organizationId);
+
+      // Filter based on includePrivate flag
+      const filtered = includePrivate
+        ? channels
+        : channels.filter((ch) => !ch.isPrivate);
+
+      return {
+        type: 'slack_channels',
+        channels: filtered,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to list channels: ${message}`);
+      return {
+        type: 'slack_channels',
+        channels: [],
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * Get channel details
+   */
+  async getChannelInfo(
+    organizationId: string,
+    channelId: string,
+  ): Promise<SlackChannelInfoResult> {
+    try {
+      const channel = await this.slackApi.getChannelInfo(
+        organizationId,
+        channelId,
+      );
+
+      if (!channel) {
+        return {
+          type: 'slack_channel_info',
+          channel: null,
+          error: 'Channel not found',
+        };
+      }
+
+      return {
+        type: 'slack_channel_info',
+        channel,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to get channel info: ${message}`);
+      return {
+        type: 'slack_channel_info',
+        channel: null,
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * List workspace users
+   */
+  async listUsers(
+    organizationId: string,
+    limit = 100,
+  ): Promise<SlackUsersResult> {
+    try {
+      const users = await this.slackApi.listUsers(organizationId);
+
+      // Limit results
+      const limited = users.slice(0, limit);
+
+      return {
+        type: 'slack_users',
+        users: limited,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to list users: ${message}`);
+      return {
+        type: 'slack_users',
+        users: [],
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * Get user details
+   */
+  async getUserInfo(
+    organizationId: string,
+    userId: string,
+  ): Promise<SlackUserInfoResult> {
+    try {
+      const user = await this.slackApi.getUserInfo(organizationId, userId);
+
+      if (!user) {
+        return {
+          type: 'slack_user_info',
+          user: null,
+          error: 'User not found',
+        };
+      }
+
+      return {
+        type: 'slack_user_info',
+        user,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to get user info: ${message}`);
+      return {
+        type: 'slack_user_info',
+        user: null,
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * Get thread replies
+   */
+  async getThreadReplies(
+    organizationId: string,
+    channelId: string,
+    threadTs: string,
+    limit = 50,
+  ): Promise<SlackThreadRepliesResult> {
+    try {
+      const messages = await this.slackApi.getThreadReplies(
+        organizationId,
+        channelId,
+        threadTs,
+        limit,
+      );
+
+      // Enrich with user names
+      const enrichedMessages = await this.enrichMessagesWithUserNames(
+        organizationId,
+        messages,
+      );
+
+      return {
+        type: 'slack_thread_replies',
+        channelId,
+        threadTs,
+        messages: enrichedMessages,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to get thread replies: ${message}`);
+      return {
+        type: 'slack_thread_replies',
+        channelId,
+        threadTs,
+        messages: [],
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * Send a message to a channel or DM
+   */
+  async sendMessage(
+    organizationId: string,
+    channelId: string,
+    text: string,
+    threadTs?: string,
+  ): Promise<SlackSendMessageResult> {
+    try {
+      const messageTs = await this.slackApi.sendMessage(
+        organizationId,
+        channelId,
+        text,
+        threadTs ? { threadTs } : undefined,
+      );
+
+      return {
+        type: 'slack_send_message',
+        success: true,
+        channelId,
+        messageTs: messageTs ?? undefined,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Failed to send message: ${message}`);
+      return {
+        type: 'slack_send_message',
+        success: false,
+        channelId,
+        error: this.getErrorMessage(error),
+      };
+    }
+  }
+
+  /**
+   * Enrich messages with user display names
+   */
+  private async enrichMessagesWithUserNames(
+    organizationId: string,
+    messages: SlackMessage[],
+  ): Promise<SlackMessage[]> {
+    // Collect unique user IDs
+    const userIds = new Set<string>();
+    for (const msg of messages) {
+      if (msg.userId && !msg.userName) {
+        userIds.add(msg.userId);
+      }
+    }
+
+    if (userIds.size === 0) {
+      return messages;
+    }
+
+    // Fetch user info in parallel (with limit to avoid rate limits)
+    const userMap = new Map<string, string>();
+    const userIdArray = Array.from(userIds).slice(0, 20);
+
+    await Promise.all(
+      userIdArray.map(async (userId) => {
+        const user = await this.slackApi.getUserInfo(organizationId, userId);
+        if (user) {
+          userMap.set(
+            userId,
+            user.profile?.displayName || user.realName || user.name,
+          );
+        }
+      }),
+    );
+
+    // Enrich messages
+    return messages.map((msg) => ({
+      ...msg,
+      userName: msg.userName ?? userMap.get(msg.userId ?? '') ?? msg.userId,
+    }));
+  }
+
+  /**
+   * Get user-friendly error message
+   */
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof Error) {
+      const message = error.message.toLowerCase();
+
+      if (message.includes('no slack workspace')) {
+        return 'Slack is not connected. Please connect Slack in Settings.';
+      }
+      if (message.includes('channel_not_found')) {
+        return 'Channel not found or bot does not have access.';
+      }
+      if (message.includes('user_not_found')) {
+        return 'User not found.';
+      }
+      if (message.includes('not_in_channel')) {
+        return 'Bot is not a member of this channel.';
+      }
+      if (message.includes('missing_scope')) {
+        return 'Missing required Slack permissions. Please reconnect Slack.';
+      }
+
+      return error.message;
+    }
+
+    return 'An unexpected error occurred';
+  }
+}

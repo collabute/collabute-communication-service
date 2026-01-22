@@ -11,7 +11,13 @@ import { DrizzleService, slackWorkspaces } from '../database';
 import { SlackRateLimiterService } from './slack-rate-limiter.service';
 import { SlackErrorTrackerService } from './slack-error-tracker.service';
 import { withRetry, type SlackApiError } from './slack-retry.util';
-import type { SlackUser, SlackChannel } from './slack.types';
+import type {
+  SlackUser,
+  SlackChannel,
+  SlackChannelInfo,
+  SlackMessage,
+  SlackSearchResult,
+} from './slack.types';
 
 interface CachedSlackClient {
   client: WebClient;
@@ -629,6 +635,267 @@ export class SlackApiService {
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.warn(`Failed to get conversation history: ${errorDetails}`);
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // Slack Data Access Methods (for AI Tools)
+  // ============================================================================
+
+  /**
+   * Get messages from a channel or DM (conversations.history)
+   */
+  async getConversationMessages(
+    organizationId: string,
+    channelId: string,
+    limit = 20,
+    cursor?: string,
+  ): Promise<{
+    messages: SlackMessage[];
+    hasMore: boolean;
+    nextCursor?: string;
+  }> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.history',
+        () =>
+          client.conversations.history({
+            channel: channelId,
+            limit,
+            ...(cursor && { cursor }),
+          }),
+      );
+
+      if (!result.ok || !result.messages) {
+        return { messages: [], hasMore: false };
+      }
+
+      const messages: SlackMessage[] = result.messages.map((msg) => ({
+        ts: msg.ts ?? '',
+        text: msg.text ?? '',
+        userId: msg.user,
+        channelId,
+        threadTs: msg.thread_ts,
+        replyCount: msg.reply_count,
+        timestamp: msg.ts
+          ? new Date(parseFloat(msg.ts) * 1000).toISOString()
+          : new Date().toISOString(),
+      }));
+
+      return {
+        messages,
+        hasMore: result.has_more ?? false,
+        nextCursor: result.response_metadata?.next_cursor,
+      };
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to get conversation messages: ${errorDetails}`);
+      throw new InternalServerErrorException(
+        `Failed to get messages: ${errorDetails}`,
+      );
+    }
+  }
+
+  /**
+   * Get thread replies
+   */
+  async getThreadReplies(
+    organizationId: string,
+    channelId: string,
+    threadTs: string,
+    limit = 50,
+  ): Promise<SlackMessage[]> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.replies',
+        () =>
+          client.conversations.replies({
+            channel: channelId,
+            ts: threadTs,
+            limit,
+          }),
+      );
+
+      if (!result.ok || !result.messages) {
+        return [];
+      }
+
+      return result.messages.map((msg) => ({
+        ts: msg.ts ?? '',
+        text: msg.text ?? '',
+        userId: msg.user,
+        channelId,
+        threadTs: msg.thread_ts,
+        timestamp: msg.ts
+          ? new Date(parseFloat(msg.ts) * 1000).toISOString()
+          : new Date().toISOString(),
+      }));
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to get thread replies: ${errorDetails}`);
+      throw new InternalServerErrorException(
+        `Failed to get thread replies: ${errorDetails}`,
+      );
+    }
+  }
+
+  /**
+   * Get channel information
+   */
+  async getChannelInfo(
+    organizationId: string,
+    channelId: string,
+  ): Promise<SlackChannelInfo | null> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.info',
+        () =>
+          client.conversations.info({
+            channel: channelId,
+            include_num_members: true,
+          }),
+      );
+
+      if (!result.ok || !result.channel) {
+        return null;
+      }
+
+      const channel = result.channel;
+      return {
+        id: channel.id ?? '',
+        name: channel.name ?? '',
+        isPrivate: channel.is_private ?? false,
+        isMember: channel.is_member ?? false,
+        topic: channel.topic?.value,
+        purpose: channel.purpose?.value,
+        memberCount: channel.num_members,
+        created: channel.created,
+      };
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to get channel info: ${errorDetails}`);
+      return null;
+    }
+  }
+
+  /**
+   * Search messages across workspace
+   * Note: Requires search:read scope (user token with search access)
+   */
+  async searchMessages(
+    organizationId: string,
+    query: string,
+    options?: {
+      channelId?: string;
+      limit?: number;
+      sort?: 'score' | 'timestamp';
+      sortDir?: 'asc' | 'desc';
+    },
+  ): Promise<SlackSearchResult> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    // Build search query with optional channel filter
+    let searchQuery = query;
+    if (options?.channelId) {
+      searchQuery = `in:<#${options.channelId}> ${query}`;
+    }
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'search.messages',
+        () =>
+          client.search.messages({
+            query: searchQuery,
+            count: options?.limit ?? 20,
+            sort: options?.sort ?? 'timestamp',
+            sort_dir: options?.sortDir ?? 'desc',
+          }),
+      );
+
+      if (!result.ok || !result.messages) {
+        return { messages: [], total: 0 };
+      }
+
+      const matches = result.messages.matches ?? [];
+      const messages: SlackMessage[] = matches.map((match) => ({
+        ts: match.ts ?? '',
+        text: match.text ?? '',
+        userId: match.user,
+        userName: match.username,
+        channelId: match.channel?.id ?? '',
+        channelName: match.channel?.name,
+        threadTs: match.ts, // Search results don't include thread_ts directly
+        timestamp: match.ts
+          ? new Date(parseFloat(match.ts) * 1000).toISOString()
+          : new Date().toISOString(),
+      }));
+
+      return {
+        messages,
+        total: result.messages.total ?? messages.length,
+      };
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to search messages: ${errorDetails}`);
+
+      // Check if it's a scope error
+      if (errorDetails.includes('missing_scope') || errorDetails.includes('not_allowed')) {
+        return {
+          messages: [],
+          total: 0,
+        };
+      }
+
+      throw new InternalServerErrorException(
+        `Failed to search messages: ${errorDetails}`,
+      );
+    }
+  }
+
+  /**
+   * List DM conversations for the bot
+   */
+  async listDirectMessageChannels(
+    organizationId: string,
+    limit = 20,
+  ): Promise<Array<{ id: string; userId: string }>> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.list',
+        () =>
+          client.conversations.list({
+            types: 'im',
+            limit,
+          }),
+      );
+
+      if (!result.ok || !result.channels) {
+        return [];
+      }
+
+      return result.channels
+        .filter((ch) => ch.id && ch.user)
+        .map((ch) => ({
+          id: ch.id!,
+          userId: ch.user!,
+        }));
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(`Failed to list DM channels: ${errorDetails}`);
       return [];
     }
   }

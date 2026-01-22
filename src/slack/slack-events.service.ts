@@ -155,6 +155,7 @@ export class SlackEventsService {
         teamId: context.teamId,
         channelId: event.channel,
         userId: event.user,
+        slackUserId: event.user,
         text: event.text,
         threadTs: event.thread_ts,
         eventTs: event.event_ts,

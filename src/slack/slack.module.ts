@@ -13,10 +13,17 @@ import { SlackInteractiveService } from './slack-interactive.service';
 import { SlackModalsService } from './slack-modals.service';
 import { SlackRateLimiterService } from './slack-rate-limiter.service';
 import { SlackErrorTrackerService } from './slack-error-tracker.service';
-// AI
+// Agent services
+import { SlackAgentService } from './agent';
+// Internal API services
+import {
+  SlackInternalController,
+  SlackInternalService,
+} from './internal';
+import { ClientsModule } from '../common';
+import { RedisModule } from '../redis';
+// AI (still needed for SuggestionAIService)
 import { AiModule } from '../ai';
-// Agent services (Phase 7)
-import { SlackAgentService, IntentParserService } from './agent';
 // Suggestion services
 import { SuggestionController } from './suggestions/suggestion.controller';
 import { SuggestionService } from './suggestions/suggestion.service';
@@ -25,13 +32,15 @@ import { SuggestionAIService } from './suggestions/suggestion-ai.service';
 import { RecipientResolverService } from './suggestions/recipient-resolver.service';
 
 @Module({
-  imports: [AiModule],
+  imports: [ClientsModule, RedisModule, AiModule],
   controllers: [
     SlackController,
     SlackEventsController,
     SlackCommandsController,
     SlackInteractiveController,
     SuggestionController,
+    // Internal API
+    SlackInternalController,
   ],
   providers: [
     SlackRateLimiterService,
@@ -49,9 +58,10 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SuggestionRulesService,
     SuggestionAIService,
     RecipientResolverService,
-    // Agent services (Phase 7)
+    // Agent services
     SlackAgentService,
-    IntentParserService,
+    // Internal API
+    SlackInternalService,
   ],
   exports: [
     SlackRateLimiterService,
@@ -66,9 +76,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,
-    // Agent services (Phase 7)
+    // Agent services
     SlackAgentService,
-    IntentParserService,
   ],
 })
 export class SlackModule {}

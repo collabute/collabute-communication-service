@@ -1,8 +1,8 @@
 import { pgTable, text, timestamp, real, index } from 'drizzle-orm/pg-core';
 import { taskStatusEnum, taskPriorityEnum } from './enums';
 
-// Read-only reference to users table (owned by API Gateway/Auth)
-export const users = pgTable('users', {
+// Read-only reference to user table (owned by API Gateway/Auth)
+export const users = pgTable('user', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),
   name: text('name'),
@@ -11,8 +11,8 @@ export const users = pgTable('users', {
     .defaultNow(),
 });
 
-// Read-only reference to members table (owned by API Gateway/Auth)
-export const members = pgTable('members', {
+// Read-only reference to member table (owned by API Gateway/Auth)
+export const members = pgTable('member', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
   organizationId: text('organization_id').notNull(),
@@ -22,8 +22,8 @@ export const members = pgTable('members', {
     .defaultNow(),
 });
 
-// Read-only reference to organizations table (owned by API Gateway/Auth)
-export const organizations = pgTable('organizations', {
+// Read-only reference to organization table (owned by API Gateway/Auth)
+export const organizations = pgTable('organization', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true })

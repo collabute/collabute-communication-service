@@ -15,6 +15,7 @@ This document tracks the implementation status of the Slack integration for the 
 | Phase 5 | ✅ Complete | Rate Limiting & Polish (retry logic, error tracking) |
 | Phase 6 | ✅ Complete | AI-Powered Suggestions (proactive sharing recommendations) |
 | Phase 7 | ✅ Complete | AI Agent Mode (Slack Agents & AI Apps integration) |
+| Phase 8 | ✅ Complete | Unified AI with Slack Tools (8 Slack tools in Meeting Service) |
 
 **All planned phases are complete.** The integration now supports:
 - Receiving events from Slack (reactions, mentions, thread replies)
@@ -23,6 +24,7 @@ This document tracks the implementation status of the Slack integration for the 
 - Production-grade rate limiting and error handling
 - AI-powered proactive sharing suggestions
 - AI Agent mode for direct Slack conversations
+- Unified AI with 8 Slack tools accessible from homepage and Slack
 
 ---
 
@@ -1258,6 +1260,263 @@ To enable full functionality, implement HTTP clients to:
    - Clears status
    - Sends response with summary
    - Sets follow-up prompts: "Action items", "Share", "Attendees"
+
+---
+
+## Phase 8: Unified AI with Slack Tools (NEW)
+
+**Objective:** Enable AI tools in Meeting Service to access Slack data via Communication Service internal API
+
+### Overview
+
+Phase 8 consolidates all AI processing into Meeting Service while exposing Slack data access through a secure internal API. This allows the homepage AI (and future AI-powered features) to access Slack conversations, search messages, and send notifications without duplicating AI logic across services.
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                  Desktop App / Homepage AI                       │
+└─────────────────────────────────────────────────────────────────┘
+                            ↓ User chat
+┌─────────────────────────────────────────────────────────────────┐
+│                      Meeting Service                             │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ ChatService (AI with Tools)                               │  │
+│  │  • Calendar tools                                          │  │
+│  │  • Task tools                                              │  │
+│  │  • Email tools                                             │  │
+│  │  • 8 NEW Slack tools ←─────────────────┐                  │  │
+│  └────────────────────────────────────────│───────────────────┘  │
+│                                            │                       │
+│  ┌───────────────────────────────────────│────────────────────┐  │
+│  │ CommunicationServiceClient            │                    │  │
+│  │  HTTP calls with x-internal-service-key                   │  │
+│  └───────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+                            ↓ HTTP (internal)
+┌─────────────────────────────────────────────────────────────────┐
+│                   Communication Service                          │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ InternalServiceGuard                                       │  │
+│  │  • Validates x-internal-service-key header                │  │
+│  │  • Requires x-organization-id header                      │  │
+│  └───────────────────────────────────────────────────────────┘  │
+│                            ↓                                     │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ SlackInternalController (8 endpoints)                     │  │
+│  │  GET  /internal/slack/conversations                       │  │
+│  │  GET  /internal/slack/search                              │  │
+│  │  GET  /internal/slack/channels                            │  │
+│  │  GET  /internal/slack/channels/:id                        │  │
+│  │  GET  /internal/slack/users                               │  │
+│  │  GET  /internal/slack/users/:id                           │  │
+│  │  GET  /internal/slack/threads/:channelId/:threadTs        │  │
+│  │  POST /internal/slack/messages                            │  │
+│  └───────────────────────────────────────────────────────────┘  │
+│                            ↓                                     │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ SlackInternalService                                      │  │
+│  │  • Calls SlackApiService                                  │  │
+│  │  • Enriches messages with user names                      │  │
+│  │  • Returns user-friendly error messages                   │  │
+│  └───────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+                            ↓ Slack API
+┌─────────────────────────────────────────────────────────────────┐
+│                         Slack                                    │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Files Created
+
+#### Communication Service
+
+| File | Purpose |
+|------|---------|
+| `src/common/guards/internal-service.guard.ts` | Service-to-service authentication guard |
+| `src/slack/internal/slack-internal.service.ts` | Business logic for internal Slack API |
+| `src/slack/internal/slack-internal.controller.ts` | REST endpoints for internal Slack API |
+| `src/slack/internal/index.ts` | Public exports |
+| `src/common/guards/internal-service.guard.spec.ts` | Guard unit tests |
+| `src/slack/internal/slack-internal.service.spec.ts` | Service unit tests |
+| `src/slack/internal/slack-internal.controller.spec.ts` | Controller unit tests |
+
+#### Meeting Service
+
+| File | Purpose |
+|------|---------|
+| `src/common/clients/communication-service.client.ts` | HTTP client for Communication Service |
+| `src/common/clients/index.ts` | Public exports |
+
+### Files Modified
+
+#### Communication Service
+
+| File | Changes |
+|------|---------|
+| `src/slack/slack.types.ts` | Added `SlackChannelInfo`, `SlackMessage`, `SlackSearchResult` types |
+| `src/slack/slack-api.service.ts` | Added `getConversationMessages`, `getThreadReplies`, `getChannelInfo`, `searchMessages`, `listDirectMessageChannels` methods |
+| `src/common/guards/index.ts` | Export `InternalServiceGuard` |
+| `src/slack/slack.module.ts` | Register `SlackInternalController`, `SlackInternalService` |
+| `src/slack/agent/slack-agent.service.ts` | Added Slack tool status messages and contextual prompts |
+
+#### Meeting Service
+
+| File | Changes |
+|------|---------|
+| `src/common/index.ts` | Export clients module |
+| `src/chat/chat.module.ts` | Register `CommunicationServiceClient` |
+| `src/chat/chat.service.ts` | Added 8 Slack tools to `buildTools()` method |
+
+### Internal API Endpoints
+
+All endpoints require:
+- `x-internal-service-key` header (matches `INTERNAL_SERVICE_KEY` env var)
+- `x-organization-id` header (data scoping)
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/internal/slack/conversations` | GET | Get messages from channel/DM |
+| `/internal/slack/search` | GET | Search messages across workspace |
+| `/internal/slack/channels` | GET | List accessible channels |
+| `/internal/slack/channels/:channelId` | GET | Get channel details |
+| `/internal/slack/users` | GET | List workspace users |
+| `/internal/slack/users/:userId` | GET | Get user details |
+| `/internal/slack/threads/:channelId/:threadTs` | GET | Get thread replies |
+| `/internal/slack/messages` | POST | Send message to channel/DM |
+
+### Slack Tools in Meeting Service
+
+| Tool | Description |
+|------|-------------|
+| `getSlackConversations` | Get recent messages from a Slack channel or DM |
+| `searchSlackMessages` | Search for messages containing specific text |
+| `listSlackChannels` | List all Slack channels the user has access to |
+| `getSlackChannelInfo` | Get detailed information about a specific channel |
+| `listSlackUsers` | List all users in the Slack workspace |
+| `getSlackUserInfo` | Get detailed information about a specific user |
+| `getSlackThreadReplies` | Get all replies in a Slack thread |
+| `sendSlackMessage` | Send a message to a Slack channel or DM |
+
+### TypeScript Types
+
+```typescript
+// Internal API response types
+interface SlackConversationsResult {
+  type: 'slack_conversations';
+  channelId: string;
+  channelName?: string;
+  messages: SlackMessage[];
+  hasMore: boolean;
+  error?: string;
+}
+
+interface SlackSearchMessagesResult {
+  type: 'slack_search';
+  query: string;
+  messages: SlackMessage[];
+  total: number;
+  error?: string;
+}
+
+interface SlackChannelsResult {
+  type: 'slack_channels';
+  channels: SlackChannel[];
+  error?: string;
+}
+
+interface SlackChannelInfoResult {
+  type: 'slack_channel_info';
+  channel: SlackChannelInfo | null;
+  error?: string;
+}
+
+interface SlackUsersResult {
+  type: 'slack_users';
+  users: SlackUser[];
+  error?: string;
+}
+
+interface SlackUserInfoResult {
+  type: 'slack_user_info';
+  user: SlackUser | null;
+  error?: string;
+}
+
+interface SlackThreadRepliesResult {
+  type: 'slack_thread_replies';
+  channelId: string;
+  threadTs: string;
+  messages: SlackMessage[];
+  error?: string;
+}
+
+interface SlackSendMessageResult {
+  type: 'slack_send_message';
+  success: boolean;
+  channelId: string;
+  messageTs?: string;
+  error?: string;
+}
+```
+
+### Environment Variables
+
+```bash
+# Communication Service
+INTERNAL_SERVICE_KEY=       # Shared secret for service-to-service auth
+                            # If not set, allows all requests (dev mode)
+
+# Meeting Service
+COMMUNICATION_SERVICE_URL=  # URL of Communication Service (default: http://localhost:3003)
+INTERNAL_SERVICE_KEY=       # Same shared secret for making requests
+```
+
+### Security
+
+- **Service-to-service authentication**: Uses `x-internal-service-key` header with shared secret
+- **Organization scoping**: All requests require `x-organization-id` header
+- **Dev mode**: If `INTERNAL_SERVICE_KEY` is not set, guard allows all requests (with warning log)
+- **Input validation**: All endpoints validate parameters with appropriate error messages
+
+### Error Handling
+
+The internal API returns user-friendly error messages:
+
+| Error | Message |
+|-------|---------|
+| No Slack workspace | "Slack is not connected. Please connect Slack in Settings." |
+| Channel not found | "Channel not found or bot does not have access." |
+| User not found | "User not found." |
+| Not in channel | "Bot is not a member of this channel." |
+| Missing scope | "Missing required Slack permissions. Please reconnect Slack." |
+
+### Testing
+
+Run tests:
+```bash
+# Communication Service
+bun test internal-service.guard
+bun test slack-internal.service
+bun test slack-internal.controller
+```
+
+### Usage Example
+
+Homepage AI conversation:
+```
+User: "What happened in #engineering today?"
+
+AI: [Uses getSlackConversations tool]
+    [Gets messages from #engineering channel]
+    [Summarizes key discussions]
+
+Response: "In #engineering today, the team discussed the new API design.
+John shared the architecture diagram, and Sarah raised concerns about
+rate limiting. Mike is working on a proof of concept due Friday."
+
+Suggested: "Show more details" | "Search for specific topic" | "What about #product?"
+```
 
 ---
 

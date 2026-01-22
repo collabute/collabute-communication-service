@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AiModule } from '../../ai';
+import { ClientsModule } from '../../common';
+import { RedisModule } from '../../redis';
 import { SlackAgentService } from './slack-agent.service';
-import { IntentParserService } from './intent-parser.service';
 
 @Module({
-  imports: [AiModule],
-  providers: [SlackAgentService, IntentParserService],
-  exports: [SlackAgentService, IntentParserService],
+  imports: [ClientsModule, RedisModule],
+  providers: [SlackAgentService],
+  exports: [SlackAgentService],
 })
 export class SlackAgentModule {}
