@@ -1,5 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SlackApiService } from '../slack-api.service';
+import { slackWorkspaces } from '../../database/schema/slack';
+import { eq } from 'drizzle-orm';
+import { db } from '../../database/pool';
 import type {
   SlackUser,
   SlackChannel,
@@ -65,6 +68,12 @@ export interface SlackSendMessageResult {
   error?: string;
 }
 
+export interface SlackStatusResult {
+  isConnected: boolean;
+  workspaceName?: string;
+  error?: string;
+}
+
 /**
  * Internal service for Slack data access.
  * Used by Meeting Service AI tools via HTTP.
@@ -74,6 +83,31 @@ export class SlackInternalService {
   private readonly logger = new Logger(SlackInternalService.name);
 
   constructor(private readonly slackApi: SlackApiService) {}
+
+  /**
+   * Check if Slack is connected for an organization
+   */
+  async getConnectionStatus(
+    organizationId: string,
+  ): Promise<SlackStatusResult> {
+    try {
+      const workspace = await db.query.slackWorkspaces.findFirst({
+        where: eq(slackWorkspaces.organizationId, organizationId),
+      });
+
+      if (!workspace) {
+        return { isConnected: false };
+      }
+
+      return {
+        isConnected: true,
+        workspaceName: workspace.teamName ?? undefined,
+      };
+    } catch (error) {
+      this.logger.error(`Failed to check Slack connection status: ${error}`);
+      return { isConnected: false, error: 'Failed to check status' };
+    }
+  }
 
   /**
    * Get messages from a channel or DM

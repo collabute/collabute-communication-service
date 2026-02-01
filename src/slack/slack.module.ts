@@ -20,6 +20,7 @@ import {
   SlackInternalController,
   SlackInternalService,
 } from './internal';
+import { SlackDecisionExtractorService } from '../context-graph/slack-decision-extractor.service';
 import { ClientsModule } from '../common';
 import { RedisModule } from '../redis';
 // AI (still needed for SuggestionAIService)
@@ -62,6 +63,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SlackAgentService,
     // Internal API
     SlackInternalService,
+    // Decision extraction (moved from ContextGraphModule to break circular dep)
+    SlackDecisionExtractorService,
   ],
   exports: [
     SlackRateLimiterService,
@@ -78,6 +81,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SuggestionRulesService,
     // Agent services
     SlackAgentService,
+    // Decision extraction
+    SlackDecisionExtractorService,
   ],
 })
 export class SlackModule {}

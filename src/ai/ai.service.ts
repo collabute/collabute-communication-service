@@ -16,7 +16,7 @@ export interface ChatRequest {
 
 export interface ToolDefinition {
   description: string;
-  parameters: z.ZodType<unknown>;
+  inputSchema: z.ZodType<unknown>;
   execute: (args: unknown) => Promise<unknown>;
 }
 
@@ -72,7 +72,7 @@ export class AiService {
 
   /**
    * Generate text completion
-   * Model format: "provider/model" (e.g., "groq/gpt-oss-120b")
+   * Model format: "provider/model" (e.g., "fireworks/kimi-k2.5")
    */
   async generateText(request: ChatRequest): Promise<string> {
     if (!this.gateway) {
@@ -94,7 +94,7 @@ export class AiService {
 
   /**
    * Stream chat with tool support - AI decides when to use tools
-   * Model format: "provider/model" (e.g., "groq/gpt-oss-120b")
+   * Model format: "provider/model" (e.g., "fireworks/kimi-k2.5")
    */
   async *streamWithTools(
     request: ChatWithToolsRequest,
@@ -111,12 +111,11 @@ export class AiService {
     const model = this.gateway.languageModel(request.model);
 
     // Build tools object for streamText
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const aiTools: Record<string, any> = {};
+    const aiTools: Record<string, { description: string; inputSchema: z.ZodType<unknown>; execute: (args: unknown) => Promise<unknown> }> = {};
     for (const [name, def] of Object.entries(request.tools)) {
       aiTools[name] = {
         description: def.description,
-        parameters: def.parameters,
+        inputSchema: def.inputSchema,
         execute: async (args: unknown) => {
           this.logger.debug(`Executing tool: ${name}`);
           return def.execute(args);
@@ -141,8 +140,7 @@ export class AiService {
               toolCall: {
                 id: part.toolCallId,
                 name: part.toolName,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                arguments: (part as any).input ?? {},
+                arguments: ('input' in part ? (part.input as Record<string, unknown>) : {}) ?? {},
               },
             };
             break;
@@ -153,19 +151,18 @@ export class AiService {
               toolResult: {
                 id: part.toolCallId,
                 name: part.toolName,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                result: (part as any).output,
+                result: 'output' in part ? part.output : undefined,
               },
             };
             break;
 
-          case 'text-delta':
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const text = (part as any).text || (part as any).textDelta;
-            if (text) {
-              yield { type: 'chunk', content: text };
+          case 'text-delta': {
+            const delta = 'textDelta' in part ? String(part.textDelta) : undefined;
+            if (delta) {
+              yield { type: 'chunk', content: delta };
             }
             break;
+          }
 
           case 'error':
             yield { type: 'error', error: String(part.error) };

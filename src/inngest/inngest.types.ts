@@ -39,6 +39,21 @@ export interface SlackTokensRevokedEventData extends SlackEventContext {
   };
 }
 
+/**
+ * Standalone type (does not extend SlackEventContext) because this event
+ * is synthesized from a reaction_added event after enrichment, not directly
+ * from a raw Slack event. It carries pre-resolved org/user IDs.
+ */
+export interface SlackDecisionMarkedEventData {
+  organizationId: string;
+  channelId: string;
+  threadTs: string;
+  messageTs: string;
+  emoji: string;
+  reactingUserId: string;
+  reactingSlackUserId: string;
+}
+
 // Event names
 export const INNGEST_EVENTS = {
   NOTIFICATION_SENT: 'communication/notification.sent',
@@ -49,6 +64,7 @@ export const INNGEST_EVENTS = {
   SLACK_MESSAGE_RECEIVED: 'slack/message.received',
   SLACK_APP_UNINSTALLED: 'slack/app.uninstalled',
   SLACK_TOKENS_REVOKED: 'slack/tokens.revoked',
+  SLACK_DECISION_MARKED: 'slack/decision.marked',
   // Suggestion events
   SUGGESTION_GENERATE: 'suggestion/generate',
   SUGGESTION_CREATED: 'suggestion/created',

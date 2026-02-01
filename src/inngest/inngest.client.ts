@@ -6,6 +6,7 @@ import type {
   SlackMessageEventData,
   SlackAppUninstalledEventData,
   SlackTokensRevokedEventData,
+  SlackDecisionMarkedEventData,
   SuggestionGenerateEventData,
   SuggestionCreatedEventData,
   SuggestionSentEventData,
@@ -35,6 +36,9 @@ type CommunicationEvents = {
   };
   'slack/tokens.revoked': {
     data: SlackTokensRevokedEventData;
+  };
+  'slack/decision.marked': {
+    data: SlackDecisionMarkedEventData;
   };
   // Suggestion events
   'suggestion/generate': {

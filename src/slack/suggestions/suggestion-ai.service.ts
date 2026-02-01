@@ -10,7 +10,7 @@ import type {
   Recipient,
 } from './suggestion.types';
 
-const DEFAULT_MODEL = 'groq/gpt-oss-120b';
+const DEFAULT_MODEL = 'fireworks/kimi-k2.5';
 
 const SUGGESTION_SYSTEM_PROMPT = `You are a helpful assistant that crafts professional Slack messages for workplace communication.
 

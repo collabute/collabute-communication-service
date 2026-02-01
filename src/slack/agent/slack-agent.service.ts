@@ -5,6 +5,10 @@ import {
   type AgentStreamEvent,
 } from '../../common/clients/meeting-service.client';
 import { RedisService } from '../../redis';
+import {
+  ContextPublisherService,
+  type ToolCallData,
+} from '../../context-graph/context-publisher.service';
 import type { ConversationMessage, SuggestedPrompt } from './agent.types';
 import { DEFAULT_SUGGESTED_PROMPTS } from './agent.types';
 
@@ -47,6 +51,7 @@ export class SlackAgentService {
     private readonly slackApi: SlackApiService,
     private readonly meetingClient: MeetingServiceClient,
     private readonly redis: RedisService,
+    private readonly contextPublisher: ContextPublisherService,
   ) {}
 
   /**
@@ -67,6 +72,16 @@ export class SlackAgentService {
       this.logger.warn(`No workspace found for team ${teamId}`);
       return;
     }
+
+    // Publish conversation start event to context graph
+    void this.contextPublisher.publishSlackConversation({
+      conversationId: `${channelId}:thread_start`,
+      organizationId: workspace.organizationId,
+      channelId,
+      threadTs: '',
+      userId,
+      channelType: 'im',
+    });
 
     // Set initial suggested prompts
     await this.slackApi.setAssistantSuggestedPrompts(
@@ -156,12 +171,15 @@ export class SlackAgentService {
       history,
     } = data;
 
+    // Track start time for duration calculation
+    const startTime = Date.now();
+
     // Get user email for context
     const userInfo = await this.slackApi.getUserInfo(organizationId, slackUserId);
     const userEmail = userInfo?.email;
 
     // Get or create conversation ID for this thread
-    const conversationId = await this.getOrCreateConversationId(
+    let conversationId = await this.getOrCreateConversationId(
       organizationId,
       channelId,
       messageThreadTs,
@@ -180,8 +198,10 @@ export class SlackAgentService {
       content: m.content,
     }));
 
-    // Track tool calls for follow-up prompts
+    // Track tool calls for follow-up prompts and audit trail
     const toolsUsed: string[] = [];
+    const toolCalls: ToolCallData[] = [];
+    const pendingToolCalls: Map<string, { name: string; arguments: Record<string, unknown>; startTime: number }> = new Map();
     let fullResponse = '';
 
     try {
@@ -194,6 +214,30 @@ export class SlackAgentService {
       );
 
       for await (const event of stream) {
+        // Track tool calls for audit trail
+        if (event.type === 'tool_call' && event.toolCall) {
+          pendingToolCalls.set(event.toolCall.id, {
+            name: event.toolCall.name,
+            arguments: event.toolCall.arguments as Record<string, unknown>,
+            startTime: Date.now(),
+          });
+        }
+
+        if (event.type === 'tool_result' && event.toolResult) {
+          const pending = pendingToolCalls.get(event.toolResult.id);
+          if (pending) {
+            toolCalls.push({
+              id: event.toolResult.id,
+              toolName: pending.name,
+              arguments: pending.arguments,
+              result: event.toolResult.result as Record<string, unknown>,
+              duration: Date.now() - pending.startTime,
+              success: true,
+            });
+            pendingToolCalls.delete(event.toolResult.id);
+          }
+        }
+
         await this.handleStreamEvent(
           event,
           organizationId,
@@ -207,6 +251,7 @@ export class SlackAgentService {
 
         // Update conversation ID if Meeting Service returns a new one
         if (event.type === 'done' && event.content) {
+          conversationId = event.content;
           await this.saveConversationId(
             organizationId,
             channelId,
@@ -241,6 +286,22 @@ export class SlackAgentService {
           prompts,
         );
       }
+
+      // Publish trace to context graph for audit trail
+      void this.contextPublisher.publishSlackAgentCompleted({
+        traceId: conversationId ?? `slack_${channelId}_${messageThreadTs}`,
+        conversationId: conversationId ?? `${channelId}:${messageThreadTs}`,
+        organizationId,
+        userId,
+        model: 'meeting-service-delegated',
+        input: text,
+        output: fullResponse,
+        duration: Date.now() - startTime,
+        toolCalls,
+        contextSources: [],
+        slackChannelId: channelId,
+        slackThreadTs: messageThreadTs,
+      });
     } catch (error) {
       this.logger.error('Stream processing failed', error);
       throw error;
