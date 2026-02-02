@@ -81,6 +81,9 @@ export class MeetingServiceClient {
     this.serviceKey = this.configService.get<string>('INTERNAL_SERVICE_KEY');
   }
 
+  /** Stream read timeout in milliseconds */
+  private readonly STREAM_TIMEOUT_MS = 60_000;
+
   /**
    * Stream AI agent chat from Meeting Service
    * Returns AsyncGenerator of stream events
@@ -95,9 +98,24 @@ export class MeetingServiceClient {
 
     this.logger.debug(`Starting agent stream: conversationId=${conversationId ?? 'new'}`);
 
+    // 7b: AbortController for stream timeout
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const resetTimeout = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        this.logger.warn('Stream timeout reached, aborting');
+        controller.abort();
+      }, this.STREAM_TIMEOUT_MS);
+    };
+
     try {
+      resetTimeout();
+
       const response = await fetch(url, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
@@ -133,6 +151,9 @@ export class MeetingServiceClient {
       let buffer = '';
 
       while (true) {
+        // Reset timeout on each chunk received
+        resetTimeout();
+
         const { done, value } = await reader.read();
         if (done) break;
 
@@ -158,9 +179,17 @@ export class MeetingServiceClient {
         }
       }
     } catch (error) {
+      if (controller.signal.aborted) {
+        this.logger.error('Agent stream timed out after 60s');
+        yield { type: 'error', error: 'Stream timed out. Please try again.' };
+        return;
+      }
+
       const message = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(`Agent stream error: ${message}`);
       yield { type: 'error', error: `Connection failed: ${message}` };
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
   }
 

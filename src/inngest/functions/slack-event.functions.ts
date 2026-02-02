@@ -11,6 +11,21 @@ const {
   slackIdentities,
 } = schema;
 
+const taskServiceUrl = process.env.TASK_SERVICE_URL ?? 'http://localhost:3004';
+const internalKey = process.env.INTERNAL_SERVICE_KEY;
+
+function buildInternalHeaders(
+  organizationId: string,
+  userId?: string,
+): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'x-organization-id': organizationId,
+    ...(userId && { 'x-user-id': userId }),
+    ...(internalKey && { 'x-internal-service-key': internalKey }),
+  };
+}
+
 function scoreBlockerSignal(text: string): number {
   const normalized = text.toLowerCase();
   let score = 0;
@@ -100,7 +115,25 @@ export const handleSlackReactionAdded = inngest.createFunction(
       meetingId: thread.meetingId,
     });
 
-    // TODO: Sync reaction to task/meeting via service API
+    // Sync reaction as label/tag to associated task
+    if (thread.taskId) {
+      try {
+        await fetch(`${taskServiceUrl}/external-tasks/${thread.taskId}/labels`, {
+          method: 'POST',
+          headers: buildInternalHeaders(workspace.organizationId),
+          body: JSON.stringify({
+            label: `reaction:${reactionEvent.reaction}`,
+            source: 'slack',
+          }),
+        });
+        logger.info(`Synced reaction :${reactionEvent.reaction}: to task ${thread.taskId}`);
+      } catch (error) {
+        logger.warn('Failed to sync reaction to task', {
+          taskId: thread.taskId,
+          error: error instanceof Error ? error.message : 'Unknown',
+        });
+      }
+    }
 
     return { processed: true, taskId: thread.taskId };
   },
@@ -157,11 +190,37 @@ export const handleSlackReactionRemoved = inngest.createFunction(
       taskId: thread.taskId,
     });
 
-    // TODO: Sync reaction removal to task via service API
+    // Remove reaction label from associated task
+    if (thread.taskId) {
+      try {
+        await fetch(`${taskServiceUrl}/external-tasks/${thread.taskId}/labels`, {
+          method: 'DELETE',
+          headers: buildInternalHeaders(workspace.organizationId),
+          body: JSON.stringify({
+            label: `reaction:${reactionEvent.reaction}`,
+            source: 'slack',
+          }),
+        });
+        logger.info(`Removed reaction :${reactionEvent.reaction}: from task ${thread.taskId}`);
+      } catch (error) {
+        logger.warn('Failed to remove reaction from task', {
+          taskId: thread.taskId,
+          error: error instanceof Error ? error.message : 'Unknown',
+        });
+      }
+    }
 
     return { processed: true, taskId: thread.taskId };
   },
 );
+
+/** Strip bot mention tag and extract command + args from mention text */
+function parseMentionCommand(text: string): { command: string; args: string } {
+  // Remove the <@BOT_ID> mention prefix
+  const stripped = text.replace(/<@[A-Z0-9]+>/g, '').trim();
+  const [command = '', ...rest] = stripped.split(/\s+/);
+  return { command: command.toLowerCase(), args: rest.join(' ') };
+}
 
 // Handler for app_mention events
 export const handleSlackAppMention = inngest.createFunction(
@@ -169,6 +228,7 @@ export const handleSlackAppMention = inngest.createFunction(
   { event: INNGEST_EVENTS.SLACK_APP_MENTION },
   async ({ event, logger }) => {
     const { teamId, event: mentionEvent } = event.data;
+    const db = getDb();
 
     logger.info('Processing app_mention event', {
       teamId,
@@ -177,12 +237,114 @@ export const handleSlackAppMention = inngest.createFunction(
       text: mentionEvent.text,
     });
 
-    // TODO: Implement @mention handling
-    // - Parse command from text (e.g., "@bot status", "@bot link task-123")
-    // - Execute requested action
-    // - Send response to channel/thread
+    const [workspace] = await db
+      .select({ id: slackWorkspaces.id, organizationId: slackWorkspaces.organizationId })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.teamId, teamId))
+      .limit(1);
 
-    return { processed: true };
+    if (!workspace) {
+      logger.warn('Workspace not found for mention event', { teamId });
+      return { processed: false, reason: 'Workspace not found' };
+    }
+
+    const { command, args } = parseMentionCommand(mentionEvent.text);
+    const threadTs = mentionEvent.thread_ts ?? mentionEvent.ts;
+
+    logger.info('Parsed mention command', { command, args });
+
+    let responseText: string;
+
+    switch (command) {
+      case 'status': {
+        // Fetch task status summary from Task Service
+        try {
+          const response = await fetch(
+            `${taskServiceUrl}/external-tasks/summary`,
+            { headers: buildInternalHeaders(workspace.organizationId) },
+          );
+          if (response.ok) {
+            const summary = (await response.json()) as { total: number; open: number; completed: number };
+            responseText = `*Task Summary*\nTotal: ${summary.total} | Open: ${summary.open} | Completed: ${summary.completed}`;
+          } else {
+            responseText = 'Could not fetch task status. Please try again later.';
+          }
+        } catch {
+          responseText = 'Could not reach the task service. Please try again later.';
+        }
+        break;
+      }
+
+      case 'link': {
+        // Link a task to the current thread: @bot link TASK-123
+        if (!args) {
+          responseText = 'Usage: `@collabute link <task-id>`';
+          break;
+        }
+
+        const taskId = args.trim();
+        try {
+          const response = await fetch(
+            `${taskServiceUrl}/external-tasks/${taskId}/thread`,
+            {
+              method: 'POST',
+              headers: buildInternalHeaders(workspace.organizationId),
+              body: JSON.stringify({
+                channelId: mentionEvent.channel,
+                threadTs,
+                source: 'slack',
+              }),
+            },
+          );
+          responseText = response.ok
+            ? `Linked task \`${taskId}\` to this thread.`
+            : `Could not link task \`${taskId}\`. Verify the task ID and try again.`;
+        } catch {
+          responseText = 'Could not reach the task service. Please try again later.';
+        }
+        break;
+      }
+
+      case 'help':
+      default: {
+        responseText = [
+          '*Available commands:*',
+          '`@collabute status` — View task summary',
+          '`@collabute link <task-id>` — Link a task to this thread',
+          '`@collabute help` — Show this help message',
+        ].join('\n');
+        break;
+      }
+    }
+
+    // Fetch access token only when needed for Slack API call
+    const [tokenRow] = await db
+      .select({ accessToken: slackWorkspaces.accessToken })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.id, workspace.id))
+      .limit(1);
+
+    // Post response back to the channel/thread
+    try {
+      await fetch('https://slack.com/api/chat.postMessage', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tokenRow.accessToken}`,
+        },
+        body: JSON.stringify({
+          channel: mentionEvent.channel,
+          thread_ts: threadTs,
+          text: responseText,
+        }),
+      });
+    } catch (error) {
+      logger.warn('Failed to post mention response', {
+        error: error instanceof Error ? error.message : 'Unknown',
+      });
+    }
+
+    return { processed: true, command };
   },
 );
 
@@ -287,8 +449,10 @@ export const handleSlackMessage = inngest.createFunction(
     });
 
     const blockerScore = scoreBlockerSignal(messageEvent.text ?? '');
+    let identity: { userId: string | null } | undefined;
+
     if (blockerScore >= 0.75 && workspace.organizationId) {
-      const [identity] = await db
+      [identity] = await db
         .select({ userId: slackIdentities.userId })
         .from(slackIdentities)
         .where(
@@ -320,11 +484,56 @@ export const handleSlackMessage = inngest.createFunction(
       }
     }
 
-    // TODO: If associated with task, sync reply as comment via Task Service API
-    // This would require:
-    // 1. Getting the Slack user's platform identity
-    // 2. Calling Task Service POST /tasks/{taskId}/comments
-    // 3. Including message text and user attribution
+    if (thread.taskId && messageEvent.user && messageEvent.text) {
+      try {
+        if (!identity) {
+          [identity] = await db
+            .select({ userId: slackIdentities.userId })
+            .from(slackIdentities)
+            .where(
+              and(
+                eq(slackIdentities.workspaceId, workspace.id),
+                eq(slackIdentities.slackUserId, messageEvent.user),
+              ),
+            )
+            .limit(1);
+        }
+
+        const response = await fetch(
+          `${taskServiceUrl}/external-tasks/${thread.taskId}/comments`,
+          {
+            method: 'POST',
+            headers: buildInternalHeaders(
+              workspace.organizationId,
+              identity?.userId ?? undefined,
+            ),
+            body: JSON.stringify({
+              text: messageEvent.text,
+              source: 'slack',
+              slackUserId: messageEvent.user,
+              threadTs: messageEvent.thread_ts,
+              messageTs: messageEvent.ts,
+            }),
+          },
+        );
+
+        if (response.ok) {
+          logger.info('Synced thread reply as task comment', {
+            taskId: thread.taskId,
+            userId: identity?.userId,
+          });
+        } else {
+          logger.warn(`Task comment sync returned ${response.status}`, {
+            taskId: thread.taskId,
+          });
+        }
+      } catch (error) {
+        logger.warn('Failed to sync thread reply as task comment', {
+          taskId: thread.taskId,
+          error: error instanceof Error ? error.message : 'Unknown',
+        });
+      }
+    }
 
     return {
       processed: true,

@@ -1,110 +1,130 @@
-import { eq, and, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
-import { slackMessageBuffer, slackWorkspaces } from '../database/schema';
+import { Injectable, Logger } from '@nestjs/common';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { getDb, schema } from '../inngest/db';
+import { createId } from '../database/schema/utils';
 
-export interface BufferedMessage {
+const { slackMessageBuffer, slackWorkspaces } = schema;
+
+interface BufferMessageInput {
+  workspaceId: string;
+  channelId: string;
+  threadTs?: string;
+  messageTs: string;
   slackUserId: string;
   text: string;
-  messageTs: string;
-  threadTs: string | null;
+  metadata?: Record<string, unknown>;
 }
 
-export interface MessageGroup {
-  batchId: string;
-  organizationId: string;
+export interface BufferedMessageGroup {
+  workspaceId: string;
   channelId: string;
-  messages: BufferedMessage[];
+  organizationId: string;
+  batchId: string;
+  messages: Array<{
+    id: string;
+    slackUserId: string;
+    text: string;
+    messageTs: string;
+    threadTs: string | null;
+  }>;
 }
 
-/**
- * Service for managing Slack message buffer batches.
- * Can be used outside NestJS DI (e.g., in Inngest functions).
- */
+@Injectable()
 export class SlackMessageBufferService {
-  private db: ReturnType<typeof drizzle>;
+  private readonly logger = new Logger(SlackMessageBufferService.name);
 
-  constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error('DATABASE_URL environment variable is required');
-    }
+  async bufferMessage(input: BufferMessageInput): Promise<void> {
+    const db = getDb();
 
-    const pool = new Pool({
-      connectionString,
-      max: 20,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 2000,
+    await db.insert(slackMessageBuffer).values({
+      workspaceId: input.workspaceId,
+      channelId: input.channelId,
+      threadTs: input.threadTs,
+      messageTs: input.messageTs,
+      slackUserId: input.slackUserId,
+      text: input.text,
+      metadata: input.metadata,
     });
 
-    this.db = drizzle(pool);
+    this.logger.debug(
+      `Buffered message: workspace=${input.workspaceId}, channel=${input.channelId}`,
+    );
   }
 
-  /**
-   * Get unprocessed message batches grouped by (organizationId, channelId, batchId).
-   * Claims messages by setting batchId if not already set.
-   */
-  async getUnprocessedBatch(): Promise<MessageGroup[]> {
-    // First, claim unprocessed messages by assigning a batchId
-    const batchId = `batch_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+  async getUnprocessedBatch(): Promise<BufferedMessageGroup[]> {
+    const db = getDb();
+    const batchId = createId();
 
-    // Update unprocessed messages without a batchId to assign them to this batch
-    await this.db
+    const claimed = await db
       .update(slackMessageBuffer)
       .set({ batchId })
       .where(
-        and(eq(slackMessageBuffer.processed, false), sql`${slackMessageBuffer.batchId} IS NULL`),
-      );
+        and(
+          eq(slackMessageBuffer.processed, false),
+          sql`${slackMessageBuffer.batchId} IS NULL`,
+        ),
+      )
+      .returning();
 
-    // Now fetch the claimed messages with organizationId from workspace
-    const messages = await this.db
+    if (claimed.length === 0) {
+      return [];
+    }
+
+    this.logger.log(`Claimed ${claimed.length} messages for batch ${batchId}`);
+
+    const groups = new Map<string, typeof claimed>();
+    for (const message of claimed) {
+      const key = `${message.workspaceId}:${message.channelId}`;
+      const group = groups.get(key) ?? [];
+      group.push(message);
+      groups.set(key, group);
+    }
+
+    const workspaceIds = [...new Set(claimed.map((message) => message.workspaceId))];
+    const workspaces = await db
       .select({
-        batchId: slackMessageBuffer.batchId,
+        id: slackWorkspaces.id,
         organizationId: slackWorkspaces.organizationId,
-        channelId: slackMessageBuffer.channelId,
-        slackUserId: slackMessageBuffer.slackUserId,
-        text: slackMessageBuffer.text,
-        messageTs: slackMessageBuffer.messageTs,
-        threadTs: slackMessageBuffer.threadTs,
       })
-      .from(slackMessageBuffer)
-      .innerJoin(slackWorkspaces, eq(slackMessageBuffer.workspaceId, slackWorkspaces.id))
-      .where(and(eq(slackMessageBuffer.processed, false), eq(slackMessageBuffer.batchId, batchId)));
+      .from(slackWorkspaces)
+      .where(inArray(slackWorkspaces.id, workspaceIds));
 
-    // Group by (organizationId, channelId, batchId)
-    const groupsMap = new Map<string, MessageGroup>();
+    const organizationByWorkspaceId = new Map(
+      workspaces.map((workspace) => [workspace.id, workspace.organizationId]),
+    );
 
-    for (const msg of messages) {
-      if (!msg.batchId || !msg.organizationId) continue;
+    const result: BufferedMessageGroup[] = [];
+    for (const [key, messages] of groups) {
+      const [workspaceId, channelId] = key.split(':');
+      const organizationId = organizationByWorkspaceId.get(workspaceId);
+      if (!organizationId) continue;
 
-      const key = `${msg.batchId}:${msg.organizationId}:${msg.channelId}`;
-      if (!groupsMap.has(key)) {
-        groupsMap.set(key, {
-          batchId: msg.batchId,
-          organizationId: msg.organizationId,
-          channelId: msg.channelId,
-          messages: [],
-        });
-      }
-
-      groupsMap.get(key)!.messages.push({
-        slackUserId: msg.slackUserId,
-        text: msg.text,
-        messageTs: msg.messageTs,
-        threadTs: msg.threadTs ?? null,
+      result.push({
+        workspaceId,
+        channelId,
+        organizationId,
+        batchId,
+        messages: messages.map((message) => ({
+          id: message.id,
+          slackUserId: message.slackUserId,
+          text: message.text,
+          messageTs: message.messageTs,
+          threadTs: message.threadTs,
+        })),
       });
     }
 
-    return Array.from(groupsMap.values());
+    return result;
   }
 
-  /**
-   * Mark all messages in a batch as processed.
-   */
   async markBatchProcessed(batchId: string): Promise<void> {
-    await this.db
+    const db = getDb();
+
+    await db
       .update(slackMessageBuffer)
       .set({ processed: true })
       .where(eq(slackMessageBuffer.batchId, batchId));
+
+    this.logger.debug(`Batch ${batchId} marked as processed`);
   }
 }
