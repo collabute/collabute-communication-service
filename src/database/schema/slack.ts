@@ -204,6 +204,81 @@ export const slackSuggestions = pgTable(
   ],
 );
 
+// Per-organization channel monitoring configuration
+// NOTE: Run migration from collabute-gateway, not this service
+export const slackChannelMonitors = pgTable(
+  'slack_channel_monitors',
+  {
+    id: text('id').primaryKey().$defaultFn(createId),
+    organizationId: text('organization_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    channelName: text('channel_name'),
+    isActive: boolean('is_active').notNull().default(true),
+    filterKeywords: text('filter_keywords').array(),
+    monitorThreads: boolean('monitor_threads').notNull().default(true),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    orgIdx: index('slack_channel_monitors_org_idx').on(table.organizationId),
+    orgChannelUnique: unique('slack_channel_monitors_org_channel_unique').on(
+      table.organizationId,
+      table.channelId,
+    ),
+  }),
+);
+
+export const slackChannelMonitorsRelations = relations(
+  slackChannelMonitors,
+  () => ({}),
+);
+
+// Message buffer for 15-minute batch AI evaluation
+// NOTE: Run migration from collabute-gateway, not this service
+export const slackMessageBuffer = pgTable(
+  'slack_message_buffer',
+  {
+    id: text('id').primaryKey().$defaultFn(createId),
+    workspaceId: text('workspace_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    threadTs: text('thread_ts'),
+    messageTs: text('message_ts').notNull(),
+    slackUserId: text('slack_user_id').notNull(),
+    text: text('text').notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    processed: boolean('processed').notNull().default(false),
+    batchId: text('batch_id'),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    bufferProcessIdx: index('slack_message_buffer_process_idx').on(
+      table.workspaceId,
+      table.processed,
+      table.createdAt,
+    ),
+    batchIdx: index('slack_message_buffer_batch_idx').on(table.batchId),
+  }),
+);
+
+export const slackMessageBufferRelations = relations(
+  slackMessageBuffer,
+  ({ one }) => ({
+    workspace: one(slackWorkspaces, {
+      fields: [slackMessageBuffer.workspaceId],
+      references: [slackWorkspaces.id],
+    }),
+  }),
+);
+
 // Dead letter table for failed suggestion processing
 // NOTE: Run migration from collabute-gateway, not this service
 export const suggestionFailures = pgTable(

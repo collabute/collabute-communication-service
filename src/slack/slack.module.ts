@@ -13,6 +13,11 @@ import { SlackInteractiveService } from './slack-interactive.service';
 import { SlackModalsService } from './slack-modals.service';
 import { SlackRateLimiterService } from './slack-rate-limiter.service';
 import { SlackErrorTrackerService } from './slack-error-tracker.service';
+// Channel monitor + filtering
+import { SlackChannelMonitorController } from './slack-channel-monitor.controller';
+import { SlackChannelMonitorService } from './slack-channel-monitor.service';
+import { SlackMessageFilterService } from './slack-message-filter.service';
+import { SlackMessageBufferService } from './slack-message-buffer.service';
 // Agent services
 import { SlackAgentService } from './agent';
 // Internal API services
@@ -40,6 +45,7 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SlackCommandsController,
     SlackInteractiveController,
     SuggestionController,
+    SlackChannelMonitorController,
     // Internal API
     SlackInternalController,
   ],
@@ -59,6 +65,10 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SuggestionRulesService,
     SuggestionAIService,
     RecipientResolverService,
+    // Channel monitor + filtering
+    SlackChannelMonitorService,
+    SlackMessageFilterService,
+    SlackMessageBufferService,
     // Agent services
     SlackAgentService,
     // Internal API
@@ -79,6 +89,10 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,
+    // Channel monitor + filtering
+    SlackChannelMonitorService,
+    SlackMessageFilterService,
+    SlackMessageBufferService,
     // Agent services
     SlackAgentService,
     // Decision extraction

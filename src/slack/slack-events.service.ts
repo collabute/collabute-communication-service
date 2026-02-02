@@ -19,12 +19,20 @@ import {
   AssistantThreadContextChangedEventSchema,
 } from './types/events.types';
 import { SlackAgentService } from './agent';
+import { SlackApiService } from './slack-api.service';
+import { SlackMessageFilterService } from './slack-message-filter.service';
+import { SlackMessageBufferService } from './slack-message-buffer.service';
 
 @Injectable()
 export class SlackEventsService {
   private readonly logger = new Logger(SlackEventsService.name);
 
-  constructor(private readonly agentService: SlackAgentService) {}
+  constructor(
+    private readonly agentService: SlackAgentService,
+    private readonly slackApi: SlackApiService,
+    private readonly messageFilter: SlackMessageFilterService,
+    private readonly messageBuffer: SlackMessageBufferService,
+  ) {}
 
   async handleEvent(payload: SlackEventCallback): Promise<void> {
     const { event, team_id: teamId, event_id: eventId, event_time: eventTime } = payload;
@@ -163,12 +171,65 @@ export class SlackEventsService {
       return;
     }
 
+    // Dispatch to Inngest for thread tracking (existing behavior)
     await inngest.send({
       name: INNGEST_EVENTS.SLACK_MESSAGE_RECEIVED,
       data: { ...context, event: parsed.data },
     });
 
+    // Apply filter pipeline for batch AI evaluation (new)
+    if (event.user && event.text && event.channel_type !== 'im') {
+      await this.filterAndBufferMessage(context.teamId, event);
+    }
+
     this.logger.debug(`Dispatched message event in channel ${event.channel}`);
+  }
+
+  /**
+   * Run 3-stage filter pipeline and buffer qualifying messages
+   * for batch AI evaluation every 15 minutes.
+   */
+  private async filterAndBufferMessage(
+    teamId: string,
+    event: MessageEvent,
+  ): Promise<void> {
+    try {
+      const workspace = await this.slackApi.getWorkspaceByTeamId(teamId);
+      if (!workspace) return;
+
+      const filterResult = await this.messageFilter.shouldBuffer({
+        organizationId: workspace.organizationId,
+        channelId: event.channel,
+        text: event.text ?? '',
+        userId: event.user ?? '',
+      });
+
+      if (!filterResult.pass) {
+        this.logger.debug(
+          `Message filtered out: channel=${event.channel}, reason=${filterResult.reason}`,
+        );
+        return;
+      }
+
+      await this.messageBuffer.bufferMessage({
+        workspaceId: workspace.id,
+        channelId: event.channel,
+        threadTs: event.thread_ts,
+        messageTs: event.ts,
+        slackUserId: event.user ?? '',
+        text: event.text ?? '',
+        metadata: {
+          filterReason: filterResult.reason,
+          channelType: event.channel_type,
+        },
+      });
+
+      this.logger.debug(
+        `Message buffered: channel=${event.channel}, reason=${filterResult.reason}`,
+      );
+    } catch (error) {
+      this.logger.warn('Failed to filter/buffer message', error);
+    }
   }
 
   private async handleAppUninstalled(
@@ -242,6 +303,14 @@ export class SlackEventsService {
       `Assistant context changed: user=${userId}, channel=${threadContext.channel_id}`,
     );
 
-    // Context changes are informational - no action needed currently
+    // 7d: Invalidate Redis conversation ID so next message starts fresh context
+    const workspace = await this.slackApi.getWorkspaceByTeamId(context.teamId);
+    if (workspace) {
+      await this.agentService.invalidateConversation(
+        workspace.organizationId,
+        threadContext.channel_id,
+        parsed.data.event_ts,
+      );
+    }
   }
 }
