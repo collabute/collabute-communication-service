@@ -118,7 +118,8 @@ export class SlackDecisionExtractorService {
       );
 
       // 3. Fetch existing decisions for deduplication
-      const existingDecisions = await this.fetchExistingDecisions(organizationId);
+      const existingDecisions =
+        await this.fetchExistingDecisions(organizationId);
 
       // 4. Extract decisions using AI
       const rawDecisions = await this.extractDecisionsWithAI(formattedThread);
@@ -345,7 +346,9 @@ export class SlackDecisionExtractorService {
       );
 
       if (!response.ok) {
-        this.logger.warn(`Failed to fetch existing decisions: ${response.status}`);
+        this.logger.warn(
+          `Failed to fetch existing decisions: ${response.status}`,
+        );
         return [];
       }
 

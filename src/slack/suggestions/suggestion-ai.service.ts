@@ -65,14 +65,19 @@ export class SuggestionAIService {
   /**
    * Refine a suggestion using AI or template fallback
    */
-  async refineSuggestion(input: AIRefinementInput): Promise<AIRefinementOutput> {
+  async refineSuggestion(
+    input: AIRefinementInput,
+  ): Promise<AIRefinementOutput> {
     const { rule, context, recipients } = input;
 
     if (this.aiService.isAvailable()) {
       try {
         return await this.refineWithAI(rule, context, recipients);
       } catch (error) {
-        this.logger.warn('AI refinement failed, falling back to template', error);
+        this.logger.warn(
+          'AI refinement failed, falling back to template',
+          error,
+        );
         return this.refineWithTemplate(rule, context, recipients);
       }
     }
@@ -95,7 +100,9 @@ export class SuggestionAIService {
       userId: context.userId,
       organizationId: context.organizationId,
       intentType: 'suggestion_ai',
-      channelId: (context.metadata as Record<string, unknown>).channelId as string | undefined,
+      channelId: (context.metadata as Record<string, unknown>).channelId as
+        | string
+        | undefined,
     });
 
     const systemPrompt = memory.systemPromptAddendum
@@ -141,20 +148,26 @@ export class SuggestionAIService {
     context: TriggerContext,
     recipients: Recipient[],
   ): string {
-    const recipientList = recipients.map(r => `${r.type}: ${r.name}`).join(', ');
+    const recipientList = recipients
+      .map((r) => `${r.type}: ${r.name}`)
+      .join(', ');
 
-    return JSON.stringify({
-      trigger: context.trigger,
-      ruleName: rule.name,
-      ruleDescription: rule.description,
-      suggestionType: rule.suggestionType,
-      recipients: recipientList,
-      context: {
-        type: context.contextType,
-        id: context.contextId,
-        metadata: context.metadata,
+    return JSON.stringify(
+      {
+        trigger: context.trigger,
+        ruleName: rule.name,
+        ruleDescription: rule.description,
+        suggestionType: rule.suggestionType,
+        recipients: recipientList,
+        context: {
+          type: context.contextType,
+          id: context.contextId,
+          metadata: context.metadata,
+        },
       },
-    }, null, 2);
+      null,
+      2,
+    );
   }
 
   /**
@@ -217,7 +230,10 @@ export class SuggestionAIService {
   /**
    * Generate human-readable message from rule and context
    */
-  private generateMessage(rule: SuggestionRule, context: TriggerContext): string {
+  private generateMessage(
+    rule: SuggestionRule,
+    context: TriggerContext,
+  ): string {
     const { metadata } = context;
 
     switch (rule.id) {
@@ -260,7 +276,8 @@ export class SuggestionAIService {
     const participantCount = metadata.participants?.length ?? 0;
     const summary = metadata.summary ?? '';
 
-    const preview = summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
+    const preview =
+      summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
 
     return `📋 *${title}* just wrapped up with ${participantCount} participants.\n\n${preview}`;
   }
@@ -274,9 +291,7 @@ export class SuggestionAIService {
     return `Hey! You were mentioned in *${title}* but couldn't make it. Here's what you missed...`;
   }
 
-  private formatDecisionsMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatDecisionsMessage(metadata: TriggerContext['metadata']): string {
     const decisions = metadata.decisions ?? [];
     const title = metadata.meetingTitle ?? 'Meeting';
 
@@ -289,7 +304,8 @@ export class SuggestionAIService {
       .map((d, i) => `${i + 1}. ${d}`)
       .join('\n');
 
-    const moreText = decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
+    const moreText =
+      decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
 
     return `📢 *Decisions from ${title}*\n\n${decisionList}${moreText}`;
   }

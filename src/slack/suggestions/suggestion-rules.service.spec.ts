@@ -182,7 +182,9 @@ describe('SuggestionRulesService', () => {
 
     it('returns empty array for unknown trigger', () => {
       // Cast to bypass type checking for testing invalid input
-      const rules = service.getRulesForTrigger('unknown.trigger' as SuggestionTrigger);
+      const rules = service.getRulesForTrigger(
+        'unknown.trigger' as SuggestionTrigger,
+      );
       expect(rules).toHaveLength(0);
     });
   });

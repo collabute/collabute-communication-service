@@ -53,7 +53,9 @@ export class SlackInteractiveController {
     );
 
     try {
-      const response = await this.interactiveService.handleInteraction(parsed.data);
+      const response = await this.interactiveService.handleInteraction(
+        parsed.data,
+      );
 
       // Return the response if it's a view submission response
       if (response) {

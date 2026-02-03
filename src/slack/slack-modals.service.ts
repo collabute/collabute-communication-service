@@ -59,10 +59,22 @@ export class SlackModalsService {
 
     // Priority options
     const priorityOptions = [
-      { text: { type: 'plain_text' as const, text: '🟢 Low', emoji: true }, value: 'LOW' },
-      { text: { type: 'plain_text' as const, text: '🟡 Medium', emoji: true }, value: 'MEDIUM' },
-      { text: { type: 'plain_text' as const, text: '🟠 High', emoji: true }, value: 'HIGH' },
-      { text: { type: 'plain_text' as const, text: '🔴 Urgent', emoji: true }, value: 'URGENT' },
+      {
+        text: { type: 'plain_text' as const, text: '🟢 Low', emoji: true },
+        value: 'LOW',
+      },
+      {
+        text: { type: 'plain_text' as const, text: '🟡 Medium', emoji: true },
+        value: 'MEDIUM',
+      },
+      {
+        text: { type: 'plain_text' as const, text: '🟠 High', emoji: true },
+        value: 'HIGH',
+      },
+      {
+        text: { type: 'plain_text' as const, text: '🔴 Urgent', emoji: true },
+        value: 'URGENT',
+      },
     ];
 
     // Extract title from message (first line or first 50 chars)
@@ -158,8 +170,14 @@ export class SlackModalsService {
   private buildCreateTaskFormBlocks(
     suggestedTitle: string,
     description: string,
-    assigneeOptions: Array<{ text: { type: 'plain_text'; text: string; emoji: boolean }; value: string }>,
-    priorityOptions: Array<{ text: { type: 'plain_text'; text: string; emoji: boolean }; value: string }>,
+    assigneeOptions: Array<{
+      text: { type: 'plain_text'; text: string; emoji: boolean };
+      value: string;
+    }>,
+    priorityOptions: Array<{
+      text: { type: 'plain_text'; text: string; emoji: boolean };
+      value: string;
+    }>,
   ): SlackBlock[] {
     const blocks: SlackBlock[] = [
       // Title input
@@ -281,7 +299,11 @@ export class SlackModalsService {
     return [...blocks, ...(inputBlocks as unknown as SlackBlock[])];
   }
 
-  buildTaskCreatedSuccessModal(taskId: string, taskTitle: string, frontendUrl: string): SlackModalView {
+  buildTaskCreatedSuccessModal(
+    taskId: string,
+    taskTitle: string,
+    frontendUrl: string,
+  ): SlackModalView {
     return {
       type: 'modal',
       callback_id: SLACK_CALLBACK_IDS.TASK_CREATED_SUCCESS,
@@ -364,6 +386,8 @@ export class SlackModalsService {
     // Truncate at word boundary
     const truncated = cleaned.substring(0, 50);
     const lastSpace = truncated.lastIndexOf(' ');
-    return lastSpace > 20 ? truncated.substring(0, lastSpace) + '...' : truncated + '...';
+    return lastSpace > 20
+      ? truncated.substring(0, lastSpace) + '...'
+      : truncated + '...';
   }
 }

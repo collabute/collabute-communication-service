@@ -313,7 +313,10 @@ export const handleSlackTokensRevoked = inngest.createFunction(
 
       // Find workspace for logging
       const [workspace] = await db
-        .select({ id: slackWorkspaces.id, organizationId: slackWorkspaces.organizationId })
+        .select({
+          id: slackWorkspaces.id,
+          organizationId: slackWorkspaces.organizationId,
+        })
         .from(slackWorkspaces)
         .where(eq(slackWorkspaces.teamId, teamId))
         .limit(1);

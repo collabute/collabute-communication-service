@@ -8,7 +8,11 @@ import {
   processRuleStandalone,
   getRuleByIdStandalone,
 } from './suggestion-processor';
-import type { TriggerContext, SuggestionTrigger, ContextType } from '../../slack/suggestions/suggestion.types';
+import type {
+  TriggerContext,
+  SuggestionTrigger,
+  ContextType,
+} from '../../slack/suggestions/suggestion.types';
 
 const { slackSuggestions, suggestionFailures } = schema;
 
@@ -59,7 +63,14 @@ export const handleSuggestionGenerate = inngest.createFunction(
   },
   { event: INNGEST_EVENTS.SUGGESTION_GENERATE },
   async ({ event, logger, step }) => {
-    const { trigger, organizationId, userId, contextType, contextId, metadata } = event.data;
+    const {
+      trigger,
+      organizationId,
+      userId,
+      contextType,
+      contextId,
+      metadata,
+    } = event.data;
 
     logger.info('Processing suggestion generation', {
       trigger,
@@ -87,13 +98,17 @@ export const handleSuggestionGenerate = inngest.createFunction(
       logger.warn('Invalid context for suggestion generation', {
         errors: validation.errors,
       });
-      return { processed: false, reason: 'invalid-context', errors: validation.errors };
+      return {
+        processed: false,
+        reason: 'invalid-context',
+        errors: validation.errors,
+      };
     }
 
     // Step 2: Evaluate rules to find matches (pure function, no step needed)
     // Note: Rules contain functions that cannot be JSON-serialized by Inngest steps
     const matchingRules = evaluateRulesStandalone(context);
-    const matchingRuleIds = matchingRules.map(r => r.id);
+    const matchingRuleIds = matchingRules.map((r) => r.id);
 
     if (matchingRuleIds.length === 0) {
       logger.debug('No matching rules for trigger');
@@ -106,7 +121,12 @@ export const handleSuggestionGenerate = inngest.createFunction(
 
     // Step 3: Process each rule (with individual step for durability)
     // We pass rule IDs and look up the full rule inside each step
-    const results: Array<{ ruleId: string; success: boolean; suggestionId?: string; error?: string }> = [];
+    const results: Array<{
+      ruleId: string;
+      success: boolean;
+      suggestionId?: string;
+      error?: string;
+    }> = [];
 
     for (const ruleId of matchingRuleIds) {
       const result = await step.run(`process-rule-${ruleId}`, async () => {
@@ -142,8 +162,10 @@ export const handleSuggestionGenerate = inngest.createFunction(
       }
     }
 
-    const successCount = results.filter(r => r.success && r.suggestionId).length;
-    const failureCount = results.filter(r => !r.success).length;
+    const successCount = results.filter(
+      (r) => r.success && r.suggestionId,
+    ).length;
+    const failureCount = results.filter((r) => !r.success).length;
 
     logger.info('Suggestion generation complete', {
       totalRules: matchingRuleIds.length,
@@ -180,7 +202,14 @@ export const handleSuggestionCreated = inngest.createFunction(
   },
   { event: INNGEST_EVENTS.SUGGESTION_CREATED },
   async ({ event, logger, step }) => {
-    const { suggestionId, organizationId, userId, contextType, contextId, preview } = event.data;
+    const {
+      suggestionId,
+      organizationId,
+      userId,
+      contextType,
+      contextId,
+      preview,
+    } = event.data;
 
     logger.info('Suggestion created', {
       suggestionId,

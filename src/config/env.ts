@@ -5,7 +5,9 @@ import dotenv from 'dotenv';
 const DEFAULT_NODE_ENV = 'development';
 
 function resolveEnvPath(envFile: string): string {
-  return path.isAbsolute(envFile) ? envFile : path.resolve(process.cwd(), envFile);
+  return path.isAbsolute(envFile)
+    ? envFile
+    : path.resolve(process.cwd(), envFile);
 }
 
 function loadIfExists(envFile: string): boolean {

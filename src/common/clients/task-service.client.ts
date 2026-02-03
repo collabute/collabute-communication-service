@@ -133,8 +133,7 @@ export class TaskServiceClient {
       );
       return { type: 'task_created', task: created };
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unknown error';
+      const message = error instanceof Error ? error.message : 'Unknown error';
       if (message.includes('not connected') || message.includes('401')) {
         return {
           type: 'task_created',
@@ -154,19 +153,19 @@ export class TaskServiceClient {
     meetingId?: string,
   ): Promise<{ type: string; suggestions: TaskSuggestion[] }> {
     try {
-      const response = await this.client.call<{ suggestions: TaskSuggestion[] }>(
-        this.baseUrl,
-        '/suggestions',
-        ctx,
-        {
-          query: {
-            organizationId: ctx.organizationId,
-            status: 'PENDING',
-            ...(meetingId && { meetingId }),
-          },
+      const response = await this.client.call<{
+        suggestions: TaskSuggestion[];
+      }>(this.baseUrl, '/suggestions', ctx, {
+        query: {
+          organizationId: ctx.organizationId,
+          status: 'PENDING',
+          ...(meetingId && { meetingId }),
         },
-      );
-      return { type: 'task_suggestions', suggestions: response.suggestions ?? [] };
+      });
+      return {
+        type: 'task_suggestions',
+        suggestions: response.suggestions ?? [],
+      };
     } catch (error) {
       return { type: 'task_suggestions', suggestions: [] };
     }

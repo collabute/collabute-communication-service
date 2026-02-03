@@ -95,14 +95,16 @@ export const SlackViewSubmissionSchema = SlackInteractiveBaseSchema.extend({
     }),
     hash: z.string(),
   }),
-  response_urls: z.array(
-    z.object({
-      block_id: z.string(),
-      action_id: z.string(),
-      channel_id: z.string(),
-      response_url: z.string(),
-    }),
-  ).optional(),
+  response_urls: z
+    .array(
+      z.object({
+        block_id: z.string(),
+        action_id: z.string(),
+        channel_id: z.string(),
+        response_url: z.string(),
+      }),
+    )
+    .optional(),
 });
 
 // View closed payload
@@ -131,7 +133,9 @@ export type SlackGlobalShortcut = z.infer<typeof SlackGlobalShortcutSchema>;
 export type SlackBlockAction = z.infer<typeof SlackBlockActionSchema>;
 export type SlackViewSubmission = z.infer<typeof SlackViewSubmissionSchema>;
 export type SlackViewClosed = z.infer<typeof SlackViewClosedSchema>;
-export type SlackInteractivePayload = z.infer<typeof SlackInteractivePayloadSchema>;
+export type SlackInteractivePayload = z.infer<
+  typeof SlackInteractivePayloadSchema
+>;
 
 // Callback IDs for shortcuts and modals
 export const SLACK_CALLBACK_IDS = {

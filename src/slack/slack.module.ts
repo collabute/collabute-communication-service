@@ -16,10 +16,7 @@ import { SlackErrorTrackerService } from './slack-error-tracker.service';
 // Agent services
 import { SlackAgentService } from './agent';
 // Internal API services
-import {
-  SlackInternalController,
-  SlackInternalService,
-} from './internal';
+import { SlackInternalController, SlackInternalService } from './internal';
 import { SlackDecisionExtractorService } from '../context-graph/slack-decision-extractor.service';
 import { ClientsModule, GatewayMemoryClient } from '../common';
 import { RedisModule } from '../redis';

@@ -67,7 +67,9 @@ export class SlackController {
       };
     }
 
-    const installation = await this.oauthService.getInstallation(user.organizationId);
+    const installation = await this.oauthService.getInstallation(
+      user.organizationId,
+    );
     if (!installation) {
       return {
         connected: false,

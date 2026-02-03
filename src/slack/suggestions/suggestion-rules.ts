@@ -1,7 +1,4 @@
-import type {
-  SuggestionRule,
-  TriggerContext,
-} from './suggestion.types';
+import type { SuggestionRule, TriggerContext } from './suggestion.types';
 
 /**
  * Suggestion Rules - Pattern matching rules that determine when to generate suggestions
@@ -48,14 +45,16 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
       strategy: 'mentioned',
     },
     priority: 90,
-    messageTemplate: 'These people were mentioned but absent: {{names}}. Notify them?',
+    messageTemplate:
+      'These people were mentioned but absent: {{names}}. Notify them?',
   },
 
   {
     id: 'meeting-announce-decisions',
     trigger: 'meeting.ended',
     name: 'Announce Decisions',
-    description: 'Suggest announcing important decisions to announcements channel',
+    description:
+      'Suggest announcing important decisions to announcements channel',
     condition: (ctx: TriggerContext) => {
       const { decisions } = ctx.metadata;
       return Boolean(decisions && decisions.length > 0);
@@ -95,14 +94,17 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
     condition: (ctx: TriggerContext) => {
       const { taskTitle, priority } = ctx.metadata;
       // Only suggest for high/urgent priority tasks
-      return Boolean(taskTitle && (priority === 'HIGH' || priority === 'URGENT'));
+      return Boolean(
+        taskTitle && (priority === 'HIGH' || priority === 'URGENT'),
+      );
     },
     suggestionType: 'channel',
     recipientHint: {
       strategy: 'channel',
     },
     priority: 60,
-    messageTemplate: 'New {{priority}} priority task created. Share with the team?',
+    messageTemplate:
+      'New {{priority}} priority task created. Share with the team?',
   },
 
   // Action items suggestions
@@ -135,7 +137,7 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
       return Boolean(
         actionItems &&
         actionItems.length > 0 &&
-        actionItems.some(item => item.assigneeId)
+        actionItems.some((item) => item.assigneeId),
       );
     },
     suggestionType: 'multi',
@@ -177,7 +179,7 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
         answer &&
         answer.length > 100 &&
         relevantChannels &&
-        relevantChannels.length > 0
+        relevantChannels.length > 0,
       );
     },
     suggestionType: 'channel',
@@ -193,23 +195,23 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
  * Get rules that match a given trigger
  */
 export function getRulesForTrigger(trigger: string): SuggestionRule[] {
-  return SUGGESTION_RULES
-    .filter(rule => rule.trigger === trigger)
-    .sort((a, b) => b.priority - a.priority);
+  return SUGGESTION_RULES.filter((rule) => rule.trigger === trigger).sort(
+    (a, b) => b.priority - a.priority,
+  );
 }
 
 /**
  * Get a specific rule by ID
  */
 export function getRuleById(ruleId: string): SuggestionRule | undefined {
-  return SUGGESTION_RULES.find(rule => rule.id === ruleId);
+  return SUGGESTION_RULES.find((rule) => rule.id === ruleId);
 }
 
 /**
  * Evaluate which rules apply to a context
  */
 export function evaluateRules(context: TriggerContext): SuggestionRule[] {
-  return SUGGESTION_RULES
-    .filter(rule => rule.trigger === context.trigger && rule.condition(context))
-    .sort((a, b) => b.priority - a.priority);
+  return SUGGESTION_RULES.filter(
+    (rule) => rule.trigger === context.trigger && rule.condition(context),
+  ).sort((a, b) => b.priority - a.priority);
 }

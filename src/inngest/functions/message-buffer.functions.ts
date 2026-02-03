@@ -66,7 +66,9 @@ export const processMessageBuffer = inngest.createFunction(
       (sum: number, g: MessageGroup) => sum + g.messages.length,
       0,
     );
-    logger.info(`Processing ${totalMessages} buffered messages (batch: ${batchId})`);
+    logger.info(
+      `Processing ${totalMessages} buffered messages (batch: ${batchId})`,
+    );
 
     let totalProcessed = 0;
 

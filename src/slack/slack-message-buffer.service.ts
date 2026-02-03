@@ -71,7 +71,10 @@ export class SlackMessageBufferService {
         threadTs: slackMessageBuffer.threadTs,
       })
       .from(slackMessageBuffer)
-      .innerJoin(slackWorkspaces, eq(slackMessageBuffer.workspaceId, slackWorkspaces.id))
+      .innerJoin(
+        slackWorkspaces,
+        eq(slackMessageBuffer.workspaceId, slackWorkspaces.id),
+      )
       .where(
         and(
           eq(slackMessageBuffer.processed, false),

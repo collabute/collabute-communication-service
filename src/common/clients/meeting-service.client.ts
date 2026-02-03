@@ -165,8 +165,7 @@ export class MeetingServiceClient {
         }
       }
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unknown error';
+      const message = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(`Agent stream error: ${message}`);
       yield { type: 'error', error: `Connection failed: ${message}` };
     }
@@ -299,8 +298,7 @@ export class MeetingServiceClient {
       );
       return { type: 'emails', emails: response.messages ?? [] };
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unknown error';
+      const message = error instanceof Error ? error.message : 'Unknown error';
       if (message.includes('not connected') || message.includes('401')) {
         return {
           type: 'emails',

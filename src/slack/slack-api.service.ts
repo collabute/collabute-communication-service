@@ -101,7 +101,9 @@ export class SlackApiService {
     };
   }
 
-  async getClientForOrg(organizationId: string): Promise<{ client: WebClient; workspaceId: string }> {
+  async getClientForOrg(
+    organizationId: string,
+  ): Promise<{ client: WebClient; workspaceId: string }> {
     const cached = this.clientCache.get(organizationId);
     const now = Date.now();
 
@@ -523,7 +525,9 @@ export class SlackApiService {
       );
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.error(`Failed to set assistant thread status: ${errorDetails}`);
+      this.logger.error(
+        `Failed to set assistant thread status: ${errorDetails}`,
+      );
       // Non-critical, don't throw
     }
   }
@@ -607,7 +611,9 @@ export class SlackApiService {
     channelId: string,
     threadTs?: string,
     limit = 10,
-  ): Promise<Array<{ user?: string; text?: string; ts: string; bot_id?: string }>> {
+  ): Promise<
+    Array<{ user?: string; text?: string; ts: string; bot_id?: string }>
+  > {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
@@ -850,7 +856,10 @@ export class SlackApiService {
       this.logger.error(`Failed to search messages: ${errorDetails}`);
 
       // Check if it's a scope error
-      if (errorDetails.includes('missing_scope') || errorDetails.includes('not_allowed')) {
+      if (
+        errorDetails.includes('missing_scope') ||
+        errorDetails.includes('not_allowed')
+      ) {
         return {
           messages: [],
           total: 0,

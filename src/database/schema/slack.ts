@@ -173,7 +173,9 @@ export const slackMessageBuffer = pgTable(
     processed: boolean('processed').notNull().default(false),
     batchId: text('batch_id'),
 
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => ({
     bufferProcessIdx: index('slack_message_buffer_process_idx').on(
@@ -185,12 +187,15 @@ export const slackMessageBuffer = pgTable(
   }),
 );
 
-export const slackMessageBufferRelations = relations(slackMessageBuffer, ({ one }) => ({
-  workspace: one(slackWorkspaces, {
-    fields: [slackMessageBuffer.workspaceId],
-    references: [slackWorkspaces.id],
+export const slackMessageBufferRelations = relations(
+  slackMessageBuffer,
+  ({ one }) => ({
+    workspace: one(slackWorkspaces, {
+      fields: [slackMessageBuffer.workspaceId],
+      references: [slackWorkspaces.id],
+    }),
   }),
-}));
+);
 
 // Slack suggestions for proactive sharing
 // NOTE: Run migration from collabute-gateway, not this service
@@ -233,7 +238,10 @@ export const slackSuggestions = pgTable(
   },
   (table) => [
     index('slack_suggestions_user_status_idx').on(table.userId, table.status),
-    index('slack_suggestions_context_idx').on(table.contextType, table.contextId),
+    index('slack_suggestions_context_idx').on(
+      table.contextType,
+      table.contextId,
+    ),
     index('slack_suggestions_org_idx').on(table.organizationId),
     index('slack_suggestions_expires_idx').on(table.expiresAt),
   ],

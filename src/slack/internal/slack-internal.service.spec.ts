@@ -126,9 +126,7 @@ describe('SlackInternalService', () => {
     });
 
     it('returns friendly error for channel_not_found', async () => {
-      slackApi.getChannelInfo.mockRejectedValue(
-        new Error('channel_not_found'),
-      );
+      slackApi.getChannelInfo.mockRejectedValue(new Error('channel_not_found'));
 
       const result = await service.getConversations(
         organizationId,
@@ -250,9 +248,7 @@ describe('SlackInternalService', () => {
     });
 
     it('returns error when API fails', async () => {
-      slackApi.getChannelInfo.mockRejectedValue(
-        new Error('not_in_channel'),
-      );
+      slackApi.getChannelInfo.mockRejectedValue(new Error('not_in_channel'));
 
       const result = await service.getChannelInfo(organizationId, 'C123');
 
@@ -414,9 +410,7 @@ describe('SlackInternalService', () => {
     });
 
     it('returns error when sending fails', async () => {
-      slackApi.sendMessage.mockRejectedValue(
-        new Error('channel_not_found'),
-      );
+      slackApi.sendMessage.mockRejectedValue(new Error('channel_not_found'));
 
       const result = await service.sendMessage(
         organizationId,

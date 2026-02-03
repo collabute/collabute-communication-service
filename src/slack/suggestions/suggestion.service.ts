@@ -65,7 +65,8 @@ export class SuggestionService {
     }
 
     // Find matching rules (enriched with org context from memory)
-    const matchingRules = await this.rulesService.evaluateRulesWithMemory(context);
+    const matchingRules =
+      await this.rulesService.evaluateRulesWithMemory(context);
     if (matchingRules.length === 0) {
       this.logger.debug('No matching rules for trigger');
       return result;
@@ -97,7 +98,12 @@ export class SuggestionService {
   private async processRule(
     rule: SuggestionRule,
     context: TriggerContext,
-  ): Promise<{ ruleId: string; success: boolean; error?: string; suggestion?: SlackSuggestion }> {
+  ): Promise<{
+    ruleId: string;
+    success: boolean;
+    error?: string;
+    suggestion?: SlackSuggestion;
+  }> {
     try {
       // Resolve recipients based on rule hint
       const recipients = await this.recipientResolver.resolveRecipients(
@@ -170,8 +176,12 @@ export class SuggestionService {
 
       return { ruleId: rule.id, success: true, suggestion };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      this.logger.error(`Error processing rule ${rule.id}: ${errorMessage}`, error);
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(
+        `Error processing rule ${rule.id}: ${errorMessage}`,
+        error,
+      );
       return { ruleId: rule.id, success: false, error: errorMessage };
     }
   }
@@ -329,7 +339,9 @@ export class SuggestionService {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(`Suggestion is not pending or edited (status: ${suggestion.status})`);
+      throw new Error(
+        `Suggestion is not pending or edited (status: ${suggestion.status})`,
+      );
     }
 
     try {
@@ -394,7 +406,9 @@ export class SuggestionService {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(`Suggestion cannot be skipped (status: ${suggestion.status})`);
+      throw new Error(
+        `Suggestion cannot be skipped (status: ${suggestion.status})`,
+      );
     }
 
     await this.updateSuggestionStatus(suggestionId, 'skipped');
@@ -427,7 +441,9 @@ export class SuggestionService {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(`Suggestion cannot be edited (status: ${suggestion.status})`);
+      throw new Error(
+        `Suggestion cannot be edited (status: ${suggestion.status})`,
+      );
     }
 
     const db = getDb();
@@ -482,7 +498,9 @@ export class SuggestionService {
   /**
    * Map database row to typed suggestion
    */
-  private mapToSuggestion(row: typeof slackSuggestions.$inferSelect): SlackSuggestion {
+  private mapToSuggestion(
+    row: typeof slackSuggestions.$inferSelect,
+  ): SlackSuggestion {
     return {
       id: row.id,
       organizationId: row.organizationId,
