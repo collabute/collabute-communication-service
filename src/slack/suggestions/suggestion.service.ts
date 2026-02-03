@@ -64,8 +64,8 @@ export class SuggestionService {
       return result;
     }
 
-    // Find matching rules
-    const matchingRules = this.rulesService.evaluateRules(context);
+    // Find matching rules (enriched with org context from memory)
+    const matchingRules = await this.rulesService.evaluateRulesWithMemory(context);
     if (matchingRules.length === 0) {
       this.logger.debug('No matching rules for trigger');
       return result;

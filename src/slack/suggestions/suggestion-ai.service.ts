@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiService } from '../../ai';
+import { GatewayMemoryClient } from '../../common';
 import type {
   AIRefinementInput,
   AIRefinementOutput,
@@ -50,6 +51,7 @@ export class SuggestionAIService {
   constructor(
     private readonly configService: ConfigService,
     private readonly aiService: AiService,
+    private readonly gatewayMemory: GatewayMemoryClient,
   ) {
     this.model = this.configService.get<string>('AI_MODEL', DEFAULT_MODEL);
 
@@ -88,12 +90,24 @@ export class SuggestionAIService {
   ): Promise<AIRefinementOutput> {
     this.logger.debug(`AI refinement for rule: ${rule.id}`);
 
+    // Fetch org memory context for better suggestions
+    const memory = await this.gatewayMemory.getMemory({
+      userId: context.userId,
+      organizationId: context.organizationId,
+      intentType: 'suggestion_ai',
+      channelId: (context.metadata as Record<string, unknown>).channelId as string | undefined,
+    });
+
+    const systemPrompt = memory.systemPromptAddendum
+      ? `${SUGGESTION_SYSTEM_PROMPT}\n\nOrganizational Context:\n${memory.systemPromptAddendum}`
+      : SUGGESTION_SYSTEM_PROMPT;
+
     const userPrompt = this.buildUserPrompt(rule, context, recipients);
 
     const response = await this.aiService.generateText({
       model: this.model,
       messages: [
-        { role: 'system', content: SUGGESTION_SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.5,

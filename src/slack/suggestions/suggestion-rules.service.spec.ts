@@ -1,11 +1,13 @@
 import { SuggestionRulesService } from './suggestion-rules.service';
 import type { TriggerContext, SuggestionTrigger } from './suggestion.types';
+import type { GatewayMemoryClient } from '../../common';
 
 describe('SuggestionRulesService', () => {
   let service: SuggestionRulesService;
 
   beforeEach(() => {
-    service = new SuggestionRulesService();
+    const mockMemoryClient = {} as GatewayMemoryClient;
+    service = new SuggestionRulesService(mockMemoryClient);
   });
 
   describe('validateContext', () => {

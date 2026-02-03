@@ -21,7 +21,7 @@ import {
   SlackInternalService,
 } from './internal';
 import { SlackDecisionExtractorService } from '../context-graph/slack-decision-extractor.service';
-import { ClientsModule } from '../common';
+import { ClientsModule, GatewayMemoryClient } from '../common';
 import { RedisModule } from '../redis';
 // AI (still needed for SuggestionAIService)
 import { AiModule } from '../ai';
@@ -65,6 +65,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SlackInternalService,
     // Decision extraction (moved from ContextGraphModule to break circular dep)
     SlackDecisionExtractorService,
+    // Memory injection client
+    GatewayMemoryClient,
   ],
   exports: [
     SlackRateLimiterService,

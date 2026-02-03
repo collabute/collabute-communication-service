@@ -31,3 +31,8 @@ coverage/
 
 # Misc
 *.tsbuildinfo
+
+# Local environment variants
+.env.development
+.env.staging
+.env.production
