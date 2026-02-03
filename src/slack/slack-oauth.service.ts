@@ -26,13 +26,13 @@ export class SlackOAuthService {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret =
       this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
-    // Allow explicit override via SLACK_REDIRECT_URI, otherwise construct from GATEWAY_URL
+    // Allow explicit override via SLACK_REDIRECT_URI, otherwise construct from API_GATEWAY_URL
     const explicitRedirectUri = this.configService.get<string>('SLACK_REDIRECT_URI');
     if (explicitRedirectUri) {
       this.redirectUri = explicitRedirectUri;
     } else {
       const gatewayUrl =
-        this.configService.get<string>('GATEWAY_URL') ?? 'http://localhost:3000';
+        this.configService.get<string>('API_GATEWAY_URL') ?? 'http://localhost:3000';
       this.redirectUri = `${gatewayUrl}/api/slack/oauth/callback`;
     }
   }

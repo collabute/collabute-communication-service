@@ -220,11 +220,11 @@ SLACK_CLIENT_SECRET=your-client-secret
 SLACK_SIGNING_SECRET=your-signing-secret
 
 # Gateway URL (used for OAuth redirect - all traffic goes through gateway)
-# The OAuth redirect URI is constructed as: {GATEWAY_URL}/api/slack/oauth/callback
-GATEWAY_URL=https://api.collabute.com
+# The OAuth redirect URI is constructed as: {API_GATEWAY_URL}/api/slack/oauth/callback
+API_GATEWAY_URL=https://api.collabute.com
 
 # For local development:
-# GATEWAY_URL=http://localhost:3000
+# API_GATEWAY_URL=http://localhost:3000
 
 # Optional: Default bot token for testing (not recommended for production)
 # SLACK_BOT_TOKEN=xoxb-your-bot-token
