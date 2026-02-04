@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common';
 
@@ -11,7 +12,7 @@ async function bootstrap() {
   });
 
   // Log all incoming requests
-  app.use((req: any, res: any, next: any) => {
+  app.use((req: Request, res: Response, next: () => void) => {
     logger.log(`[HTTP] ${req.method} ${req.url}`);
     next();
   });

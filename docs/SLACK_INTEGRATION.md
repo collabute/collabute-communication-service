@@ -6,18 +6,19 @@ This document tracks the implementation status of the Slack integration for the 
 
 ### Status Summary
 
-| Phase | Status | Description |
-|-------|--------|-------------|
+| Phase   | Status      | Description                                                      |
+| ------- | ----------- | ---------------------------------------------------------------- |
 | Phase 1 | ✅ Complete | Event Infrastructure (webhooks, signature verification, Inngest) |
-| Phase 2 | ✅ Complete | Slash Commands (`/collabute tasks`, `task`, `standup`, `help`) |
-| Phase 3 | ✅ Complete | Message Shortcuts (Create Task from message, modals) |
-| Phase 4 | ✅ Complete | Thread Support (bidirectional sync, reply tracking) |
-| Phase 5 | ✅ Complete | Rate Limiting & Polish (retry logic, error tracking) |
-| Phase 6 | ✅ Complete | AI-Powered Suggestions (proactive sharing recommendations) |
-| Phase 7 | ✅ Complete | AI Agent Mode (Slack Agents & AI Apps integration) |
-| Phase 8 | ✅ Complete | Unified AI with Slack Tools (8 Slack tools in Meeting Service) |
+| Phase 2 | ✅ Complete | Slash Commands (`/collabute tasks`, `task`, `standup`, `help`)   |
+| Phase 3 | ✅ Complete | Message Shortcuts (Create Task from message, modals)             |
+| Phase 4 | ✅ Complete | Thread Support (bidirectional sync, reply tracking)              |
+| Phase 5 | ✅ Complete | Rate Limiting & Polish (retry logic, error tracking)             |
+| Phase 6 | ✅ Complete | AI-Powered Suggestions (proactive sharing recommendations)       |
+| Phase 7 | ✅ Complete | AI Agent Mode (Slack Agents & AI Apps integration)               |
+| Phase 8 | ✅ Complete | Unified AI with Slack Tools (8 Slack tools in Meeting Service)   |
 
 **All planned phases are complete.** The integration now supports:
+
 - Receiving events from Slack (reactions, mentions, thread replies)
 - Interactive commands and shortcuts
 - Bidirectional thread sync
@@ -36,44 +37,44 @@ This document tracks the implementation status of the Slack integration for the 
 
 #### Files Created
 
-| File | Purpose |
-|------|---------|
-| `src/common/guards/slack-signature.guard.ts` | Verifies X-Slack-Signature using HMAC-SHA256 |
-| `src/slack/types/events.types.ts` | Zod schemas for all Slack event types |
-| `src/slack/slack-events.controller.ts` | Public endpoint for Slack Events API |
-| `src/slack/slack-events.service.ts` | Routes events to Inngest for async processing |
-| `src/inngest/functions/slack-event.functions.ts` | Inngest handlers for each event type |
-| `src/inngest/inngest.controller.ts` | Serves Inngest functions at `/api/inngest` |
+| File                                             | Purpose                                       |
+| ------------------------------------------------ | --------------------------------------------- |
+| `src/common/guards/slack-signature.guard.ts`     | Verifies X-Slack-Signature using HMAC-SHA256  |
+| `src/slack/types/events.types.ts`                | Zod schemas for all Slack event types         |
+| `src/slack/slack-events.controller.ts`           | Public endpoint for Slack Events API          |
+| `src/slack/slack-events.service.ts`              | Routes events to Inngest for async processing |
+| `src/inngest/functions/slack-event.functions.ts` | Inngest handlers for each event type          |
+| `src/inngest/inngest.controller.ts`              | Serves Inngest functions at `/api/inngest`    |
 
 #### Files Modified
 
-| File | Changes |
-|------|---------|
-| `src/main.ts` | Added `rawBody: true` for signature verification |
-| `src/common/guards/index.ts` | Export SlackSignatureGuard |
-| `src/slack/slack.module.ts` | Register SlackEventsController, SlackEventsService |
-| `src/inngest/inngest.module.ts` | Register InngestController |
-| `src/inngest/inngest.client.ts` | Added Slack event type schemas |
-| `src/inngest/inngest.types.ts` | Added Slack event data interfaces |
-| `src/database/schema/slack.ts` | Added `slack_message_threads` table |
+| File                            | Changes                                            |
+| ------------------------------- | -------------------------------------------------- |
+| `src/main.ts`                   | Added `rawBody: true` for signature verification   |
+| `src/common/guards/index.ts`    | Export SlackSignatureGuard                         |
+| `src/slack/slack.module.ts`     | Register SlackEventsController, SlackEventsService |
+| `src/inngest/inngest.module.ts` | Register InngestController                         |
+| `src/inngest/inngest.client.ts` | Added Slack event type schemas                     |
+| `src/inngest/inngest.types.ts`  | Added Slack event data interfaces                  |
+| `src/database/schema/slack.ts`  | Added `slack_message_threads` table                |
 
 #### Endpoints Added
 
-| Endpoint | Auth | Purpose |
-|----------|------|---------|
+| Endpoint                 | Auth            | Purpose                            |
+| ------------------------ | --------------- | ---------------------------------- |
 | `POST /api/slack/events` | Slack Signature | Receives Slack Events API webhooks |
-| `ALL /api/inngest` | Public | Serves Inngest function handlers |
+| `ALL /api/inngest`       | Public          | Serves Inngest function handlers   |
 
 #### Events Supported
 
-| Event | Handler | Status |
-|-------|---------|--------|
-| `reaction_added` | `handleSlackReactionAdded` | ✅ Dispatches to Inngest |
-| `reaction_removed` | `handleSlackReactionRemoved` | ✅ Dispatches to Inngest |
-| `app_mention` | `handleSlackAppMention` | ✅ Dispatches to Inngest |
-| `message` | `handleSlackMessage` | ✅ Dispatches to Inngest (thread replies only) |
-| `app_uninstalled` | `handleSlackAppUninstalled` | ✅ Dispatches to Inngest |
-| `tokens_revoked` | `handleSlackTokensRevoked` | ✅ Dispatches to Inngest |
+| Event              | Handler                      | Status                                         |
+| ------------------ | ---------------------------- | ---------------------------------------------- |
+| `reaction_added`   | `handleSlackReactionAdded`   | ✅ Dispatches to Inngest                       |
+| `reaction_removed` | `handleSlackReactionRemoved` | ✅ Dispatches to Inngest                       |
+| `app_mention`      | `handleSlackAppMention`      | ✅ Dispatches to Inngest                       |
+| `message`          | `handleSlackMessage`         | ✅ Dispatches to Inngest (thread replies only) |
+| `app_uninstalled`  | `handleSlackAppUninstalled`  | ✅ Dispatches to Inngest                       |
+| `tokens_revoked`   | `handleSlackTokensRevoked`   | ✅ Dispatches to Inngest                       |
 
 #### Database Schema Added
 
@@ -101,34 +102,34 @@ CREATE TABLE slack_message_threads (
 
 #### Files Created
 
-| File | Purpose |
-|------|---------|
-| `src/slack/types/commands.types.ts` | Zod schemas + Block Kit type definitions |
-| `src/slack/slack-commands.controller.ts` | Public endpoint for slash commands |
-| `src/slack/slack-commands.service.ts` | Command parsing and execution |
+| File                                     | Purpose                                  |
+| ---------------------------------------- | ---------------------------------------- |
+| `src/slack/types/commands.types.ts`      | Zod schemas + Block Kit type definitions |
+| `src/slack/slack-commands.controller.ts` | Public endpoint for slash commands       |
+| `src/slack/slack-commands.service.ts`    | Command parsing and execution            |
 
 #### Files Modified
 
-| File | Changes |
-|------|---------|
+| File                        | Changes                                                |
+| --------------------------- | ------------------------------------------------------ |
 | `src/slack/slack.module.ts` | Register SlackCommandsController, SlackCommandsService |
-| `src/slack/types/index.ts` | Export commands.types |
-| `src/slack/index.ts` | Export SlackCommandsService |
+| `src/slack/types/index.ts`  | Export commands.types                                  |
+| `src/slack/index.ts`        | Export SlackCommandsService                            |
 
 #### Endpoints Added
 
-| Endpoint | Auth | Purpose |
-|----------|------|---------|
+| Endpoint                   | Auth            | Purpose                         |
+| -------------------------- | --------------- | ------------------------------- |
 | `POST /api/slack/commands` | Slack Signature | Receives slash command payloads |
 
 #### Commands Implemented
 
-| Command | Description |
-|---------|-------------|
-| `/collabute tasks` | List user's active tasks (max 10) with status, priority, due dates |
-| `/collabute task <id>` | Show detailed task info with description, assignee |
-| `/collabute standup` | Show standup summary (in-progress + pending tasks) |
-| `/collabute help` | List all available commands |
+| Command                | Description                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `/collabute tasks`     | List user's active tasks (max 10) with status, priority, due dates |
+| `/collabute task <id>` | Show detailed task info with description, assignee                 |
+| `/collabute standup`   | Show standup summary (in-progress + pending tasks)                 |
+| `/collabute help`      | List all available commands                                        |
 
 #### Features
 
@@ -145,42 +146,42 @@ CREATE TABLE slack_message_threads (
 
 ### Files Created
 
-| File | Purpose |
-|------|---------|
-| `src/slack/types/interactive.types.ts` | Zod schemas for interactive payloads (shortcuts, modals, block actions) |
-| `src/slack/slack-interactive.controller.ts` | Public endpoint for interactive components |
-| `src/slack/slack-interactive.service.ts` | Handle shortcuts, modals, view submissions |
-| `src/slack/slack-modals.service.ts` | Build modal views with form inputs |
+| File                                        | Purpose                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| `src/slack/types/interactive.types.ts`      | Zod schemas for interactive payloads (shortcuts, modals, block actions) |
+| `src/slack/slack-interactive.controller.ts` | Public endpoint for interactive components                              |
+| `src/slack/slack-interactive.service.ts`    | Handle shortcuts, modals, view submissions                              |
+| `src/slack/slack-modals.service.ts`         | Build modal views with form inputs                                      |
 
 ### Files Modified
 
-| File | Changes |
-|------|---------|
-| `src/slack/slack-api.service.ts` | Added `openModal`, `updateModal`, `getClientForTeam`, `getWorkspaceByTeamId` |
-| `src/slack/slack.module.ts` | Register SlackInteractiveController, SlackInteractiveService, SlackModalsService |
-| `src/slack/types/index.ts` | Export interactive.types |
-| `src/slack/index.ts` | Export SlackInteractiveService, SlackModalsService |
+| File                             | Changes                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| `src/slack/slack-api.service.ts` | Added `openModal`, `updateModal`, `getClientForTeam`, `getWorkspaceByTeamId`     |
+| `src/slack/slack.module.ts`      | Register SlackInteractiveController, SlackInteractiveService, SlackModalsService |
+| `src/slack/types/index.ts`       | Export interactive.types                                                         |
+| `src/slack/index.ts`             | Export SlackInteractiveService, SlackModalsService                               |
 
 ### Endpoints Added
 
-| Endpoint | Auth | Purpose |
-|----------|------|---------|
+| Endpoint                      | Auth            | Purpose                                 |
+| ----------------------------- | --------------- | --------------------------------------- |
 | `POST /api/slack/interactive` | Slack Signature | Receives interactive component payloads |
 
 ### Shortcuts Implemented
 
-| Shortcut | Callback ID | Action |
-|----------|-------------|--------|
-| Create Task | `create_task_shortcut` | Opens modal → creates task from message |
-| Add to Meeting | `add_to_meeting_shortcut` | (Placeholder - logs only) |
+| Shortcut       | Callback ID               | Action                                  |
+| -------------- | ------------------------- | --------------------------------------- |
+| Create Task    | `create_task_shortcut`    | Opens modal → creates task from message |
+| Add to Meeting | `add_to_meeting_shortcut` | (Placeholder - logs only)               |
 
 ### Modal Views
 
-| Modal | Callback ID | Fields |
-|-------|-------------|--------|
-| Create Task | `create_task_modal` | Title (pre-filled from message), Description, Assignee (dropdown), Due date (datepicker), Priority (dropdown) |
-| Task Created Success | `task_created_success` | Confirmation with link to task |
-| Error | `error_modal` | Error message display |
+| Modal                | Callback ID            | Fields                                                                                                        |
+| -------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Create Task          | `create_task_modal`    | Title (pre-filled from message), Description, Assignee (dropdown), Due date (datepicker), Priority (dropdown) |
+| Task Created Success | `task_created_success` | Confirmation with link to task                                                                                |
+| Error                | `error_modal`          | Error message display                                                                                         |
 
 ### Features
 
@@ -200,17 +201,18 @@ CREATE TABLE slack_message_threads (
 
 ### Files Modified
 
-| File | Changes |
-|------|---------|
-| `src/slack/slack-api.service.ts` | Added `thread_ts` support to `sendMessage` and `sendDirectMessage` |
-| `src/notifications/notifications.service.ts` | Track `slackChannelId` and `slackMessageTs`, insert to `slack_message_threads` |
-| `src/slack/slack.controller.ts` | Updated to use new API signatures |
-| `src/inngest/db.ts` | **NEW** - Standalone database client for Inngest functions |
-| `src/inngest/functions/slack-event.functions.ts` | Implemented thread reply tracking, reaction sync, app uninstall cleanup |
+| File                                             | Changes                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `src/slack/slack-api.service.ts`                 | Added `thread_ts` support to `sendMessage` and `sendDirectMessage`             |
+| `src/notifications/notifications.service.ts`     | Track `slackChannelId` and `slackMessageTs`, insert to `slack_message_threads` |
+| `src/slack/slack.controller.ts`                  | Updated to use new API signatures                                              |
+| `src/inngest/db.ts`                              | **NEW** - Standalone database client for Inngest functions                     |
+| `src/inngest/functions/slack-event.functions.ts` | Implemented thread reply tracking, reaction sync, app uninstall cleanup        |
 
 ### API Changes
 
 #### `sendMessage`
+
 ```typescript
 // Before
 sendMessage(orgId, channelId, text, blocks?)
@@ -224,6 +226,7 @@ sendMessage(orgId, channelId, text, options?: {
 ```
 
 #### `sendDirectMessage`
+
 ```typescript
 // Before
 sendDirectMessage(orgId, slackUserId, text, blocks?): Promise<string | null>
@@ -263,24 +266,25 @@ sendDirectMessage(orgId, slackUserId, text, options?: {
 
 ### Files Created
 
-| File | Purpose |
-|------|---------|
-| `src/slack/slack-rate-limiter.service.ts` | Token bucket rate limiter per workspace |
-| `src/slack/slack-retry.util.ts` | Exponential backoff retry utility |
+| File                                       | Purpose                                         |
+| ------------------------------------------ | ----------------------------------------------- |
+| `src/slack/slack-rate-limiter.service.ts`  | Token bucket rate limiter per workspace         |
+| `src/slack/slack-retry.util.ts`            | Exponential backoff retry utility               |
 | `src/slack/slack-error-tracker.service.ts` | Structured error tracking and health monitoring |
 
 ### Files Modified
 
-| File | Changes |
-|------|---------|
-| `src/slack/slack-api.service.ts` | Integrated rate limiting, retry, and error tracking |
-| `src/slack/slack-reactions.service.ts` | Updated for new getClientForOrg return type |
-| `src/slack/slack.module.ts` | Registered new services |
-| `src/slack/index.ts` | Export new services |
+| File                                   | Changes                                             |
+| -------------------------------------- | --------------------------------------------------- |
+| `src/slack/slack-api.service.ts`       | Integrated rate limiting, retry, and error tracking |
+| `src/slack/slack-reactions.service.ts` | Updated for new getClientForOrg return type         |
+| `src/slack/slack.module.ts`            | Registered new services                             |
+| `src/slack/index.ts`                   | Export new services                                 |
 
 ### Features Implemented
 
 #### Rate Limiting
+
 - ✅ Token bucket algorithm per workspace
 - ✅ Configurable max tokens (default: 50)
 - ✅ Token refill rate (1 token/second)
@@ -289,6 +293,7 @@ sendDirectMessage(orgId, slackUserId, text, options?: {
 - ✅ Per-workspace isolation
 
 #### Retry Logic
+
 - ✅ Exponential backoff with jitter
 - ✅ Configurable max attempts (default: 3)
 - ✅ Smart error classification (retryable vs non-retryable)
@@ -296,6 +301,7 @@ sendDirectMessage(orgId, slackUserId, text, options?: {
 - ✅ No retry on: `invalid_auth`, `token_revoked`, `channel_not_found`, etc.
 
 #### Error Tracking
+
 - ✅ Error categorization: rate_limit, auth, permission, not_found, network, internal, unknown
 - ✅ Per-workspace error metrics with 5-minute sliding window
 - ✅ Workspace health checks (`isWorkspaceHealthy()`)
@@ -305,6 +311,7 @@ sendDirectMessage(orgId, slackUserId, text, options?: {
 ### API Changes
 
 #### New Methods on `SlackApiService`
+
 ```typescript
 // Get workspace health status
 getWorkspaceHealth(workspaceId: string): {
@@ -320,6 +327,7 @@ getRateLimitStatus(workspaceId: string): { tokens: number; isRateLimited: boolea
 ```
 
 #### New Services
+
 ```typescript
 // Rate Limiter
 SlackRateLimiterService {
@@ -341,6 +349,7 @@ SlackErrorTrackerService {
 ```
 
 ### Retry Utility
+
 ```typescript
 import { withRetry, isRetryableError, calculateBackoff } from './slack-retry.util';
 
@@ -364,6 +373,7 @@ const result = await withRetry(
 ### Required Settings (api.slack.com/apps)
 
 #### 1. Event Subscriptions
+
 ```
 Request URL: https://your-domain/api/slack/events
 Subscribe to bot events:
@@ -378,6 +388,7 @@ Subscribe to bot events:
 ```
 
 #### 2. Slash Commands
+
 ```
 Command: /collabute
 Request URL: https://your-domain/api/slack/commands
@@ -386,6 +397,7 @@ Usage Hint: [tasks | task <id> | standup | help]
 ```
 
 #### 3. Interactivity ✅
+
 ```
 Request URL: https://your-domain/api/slack/interactive
 Enable interactivity: ON
@@ -401,6 +413,7 @@ Message Shortcuts:
 ```
 
 #### 4. OAuth Scopes
+
 ```
 Bot Token Scopes:
   - channels:read
@@ -488,15 +501,15 @@ AI_MODEL=                  # Model identifier (default: openai/gpt-4o-mini)
 
 ## Database Tables (Slack-related)
 
-| Table | Purpose | Owner |
-|-------|---------|-------|
-| `slack_workspaces` | Workspace credentials, org mapping | This service |
-| `slack_identities` | User mapping (Slack ↔ Platform) | This service |
-| `slack_channels` | Cached channel list | This service |
-| `slack_message_threads` | Thread tracking for bidirectional sync | This service |
-| `slack_suggestions` | AI-powered sharing suggestions | This service |
-| `suggestion_failures` | Dead letter queue for failed suggestion processing | This service |
-| `task_notifications` | Notification delivery tracking | This service |
+| Table                   | Purpose                                            | Owner        |
+| ----------------------- | -------------------------------------------------- | ------------ |
+| `slack_workspaces`      | Workspace credentials, org mapping                 | This service |
+| `slack_identities`      | User mapping (Slack ↔ Platform)                    | This service |
+| `slack_channels`        | Cached channel list                                | This service |
+| `slack_message_threads` | Thread tracking for bidirectional sync             | This service |
+| `slack_suggestions`     | AI-powered sharing suggestions                     | This service |
+| `suggestion_failures`   | Dead letter queue for failed suggestion processing | This service |
+| `task_notifications`    | Notification delivery tracking                     | This service |
 
 ---
 
@@ -505,6 +518,7 @@ AI_MODEL=                  # Model identifier (default: openai/gpt-4o-mini)
 ### Manual Testing
 
 1. **Signature Verification**
+
    ```bash
    # Should return 401 with invalid signature
    curl -X POST http://localhost:3003/api/slack/events \
@@ -513,6 +527,7 @@ AI_MODEL=                  # Model identifier (default: openai/gpt-4o-mini)
    ```
 
 2. **URL Verification**
+
    ```bash
    # With valid signature, should return challenge
    # Use Slack's Event Subscriptions page to verify
@@ -587,28 +602,28 @@ The Slack Suggestions system provides intelligent, context-aware recommendations
 
 ### Files Created
 
-| File | Purpose |
-|------|---------|
-| `src/slack/suggestions/suggestion.types.ts` | TypeScript types, Zod schemas, interfaces |
-| `src/slack/suggestions/suggestion-rules.ts` | Rule definitions for 10 trigger scenarios |
-| `src/slack/suggestions/suggestion-rules.service.ts` | Rule engine for evaluating triggers |
-| `src/slack/suggestions/suggestion-ai.service.ts` | AI refinement with template fallback |
-| `src/slack/suggestions/recipient-resolver.service.ts` | Smart recipient resolution |
-| `src/slack/suggestions/suggestion.service.ts` | Main orchestrator |
-| `src/slack/suggestions/suggestion.controller.ts` | REST API endpoints |
-| `src/inngest/functions/suggestion.functions.ts` | Async processing handlers |
+| File                                                  | Purpose                                   |
+| ----------------------------------------------------- | ----------------------------------------- |
+| `src/slack/suggestions/suggestion.types.ts`           | TypeScript types, Zod schemas, interfaces |
+| `src/slack/suggestions/suggestion-rules.ts`           | Rule definitions for 10 trigger scenarios |
+| `src/slack/suggestions/suggestion-rules.service.ts`   | Rule engine for evaluating triggers       |
+| `src/slack/suggestions/suggestion-ai.service.ts`      | AI refinement with template fallback      |
+| `src/slack/suggestions/recipient-resolver.service.ts` | Smart recipient resolution                |
+| `src/slack/suggestions/suggestion.service.ts`         | Main orchestrator                         |
+| `src/slack/suggestions/suggestion.controller.ts`      | REST API endpoints                        |
+| `src/inngest/functions/suggestion.functions.ts`       | Async processing handlers                 |
 
 ### Files Modified
 
-| File | Changes |
-|------|---------|
-| `src/slack/slack.module.ts` | Registered suggestion services and controller |
-| `src/slack/index.ts` | Export suggestion services |
-| `src/database/schema/slack.ts` | Added `slack_suggestions` table |
-| `src/inngest/inngest.types.ts` | Added suggestion event types |
-| `src/inngest/inngest.client.ts` | Registered suggestion events |
-| `src/inngest/functions/index.ts` | Export suggestion functions |
-| `src/notifications/notifications.service.ts` | Integrated suggestion triggers |
+| File                                         | Changes                                       |
+| -------------------------------------------- | --------------------------------------------- |
+| `src/slack/slack.module.ts`                  | Registered suggestion services and controller |
+| `src/slack/index.ts`                         | Export suggestion services                    |
+| `src/database/schema/slack.ts`               | Added `slack_suggestions` table               |
+| `src/inngest/inngest.types.ts`               | Added suggestion event types                  |
+| `src/inngest/inngest.client.ts`              | Registered suggestion events                  |
+| `src/inngest/functions/index.ts`             | Export suggestion functions                   |
+| `src/notifications/notifications.service.ts` | Integrated suggestion triggers                |
 
 ### API Endpoints
 
@@ -732,28 +747,28 @@ type SuggestionStatus = 'pending' | 'sent' | 'skipped' | 'edited' | 'expired';
 
 ### Suggestion Rules
 
-| Rule ID | Trigger | Description | Recipient |
-|---------|---------|-------------|-----------|
-| `task-assigned-dm` | task.assigned | DM the assignee about their new task | Assignee |
-| `task-assigned-channel` | task.assigned | Announce high-priority task in team channel | Channel |
-| `meeting-summary-participants` | meeting.ended | Share summary with absent mentioned people | Participants |
-| `meeting-summary-channel` | meeting.ended | Post summary to relevant channel | Channel |
-| `action-items-channel` | action_items.extracted | Post action items to team channel | Channel |
-| `action-items-assignees` | action_items.extracted | Notify assignees of action items | Assignees |
-| `blocker-manager` | blocker.identified | Alert manager about blocker | Manager |
-| `blocker-channel` | blocker.identified | Post blocker to team channel | Channel |
-| `chat-response-channel` | chat.response | Share AI response to relevant channel | Channel |
-| `chat-response-dm` | chat.response | DM relevant user with answer | User |
+| Rule ID                        | Trigger                | Description                                 | Recipient    |
+| ------------------------------ | ---------------------- | ------------------------------------------- | ------------ |
+| `task-assigned-dm`             | task.assigned          | DM the assignee about their new task        | Assignee     |
+| `task-assigned-channel`        | task.assigned          | Announce high-priority task in team channel | Channel      |
+| `meeting-summary-participants` | meeting.ended          | Share summary with absent mentioned people  | Participants |
+| `meeting-summary-channel`      | meeting.ended          | Post summary to relevant channel            | Channel      |
+| `action-items-channel`         | action_items.extracted | Post action items to team channel           | Channel      |
+| `action-items-assignees`       | action_items.extracted | Notify assignees of action items            | Assignees    |
+| `blocker-manager`              | blocker.identified     | Alert manager about blocker                 | Manager      |
+| `blocker-channel`              | blocker.identified     | Post blocker to team channel                | Channel      |
+| `chat-response-channel`        | chat.response          | Share AI response to relevant channel       | Channel      |
+| `chat-response-dm`             | chat.response          | DM relevant user with answer                | User         |
 
 ### Recipient Resolution Strategies
 
-| Strategy | Description |
-|----------|-------------|
-| `assignee` | Resolve task assignee to Slack identity |
+| Strategy       | Description                                 |
+| -------------- | ------------------------------------------- |
+| `assignee`     | Resolve task assignee to Slack identity     |
 | `participants` | Resolve meeting participants (present only) |
-| `mentioned` | Resolve people mentioned but absent |
-| `channel` | Find relevant channel by name |
-| `manager` | Resolve user's manager for escalation |
+| `mentioned`    | Resolve people mentioned but absent         |
+| `channel`      | Find relevant channel by name               |
+| `manager`      | Resolve user's manager for escalation       |
 
 ### Database Schema
 
@@ -801,12 +816,12 @@ CREATE INDEX slack_suggestions_expires_idx ON slack_suggestions(expires_at);
 
 ### Inngest Events
 
-| Event | Description |
-|-------|-------------|
-| `suggestion/generate` | Trigger async suggestion generation |
-| `suggestion/created` | Suggestion created and ready for display |
-| `suggestion/sent` | Suggestion was approved and sent |
-| `suggestion/skipped` | Suggestion was dismissed |
+| Event                 | Description                              |
+| --------------------- | ---------------------------------------- |
+| `suggestion/generate` | Trigger async suggestion generation      |
+| `suggestion/created`  | Suggestion created and ready for display |
+| `suggestion/sent`     | Suggestion was approved and sent         |
+| `suggestion/skipped`  | Suggestion was dismissed                 |
 
 ### Desktop Integration Guide
 
@@ -814,12 +829,14 @@ CREATE INDEX slack_suggestions_expires_idx ON slack_suggestions(expires_at);
 
 ```typescript
 // Get pending suggestions for current context
-const response = await api.get('/api/slack/suggestions/context/meeting/meeting-123');
+const response = await api.get(
+  '/api/slack/suggestions/context/meeting/meeting-123',
+);
 const suggestions: SlackSuggestion[] = response.data;
 
 // Get all pending suggestions
 const response = await api.get('/api/slack/suggestions', {
-  params: { status: 'pending', limit: 10 }
+  params: { status: 'pending', limit: 10 },
 });
 ```
 
@@ -827,9 +844,10 @@ const response = await api.get('/api/slack/suggestions', {
 
 ```tsx
 function SlackSuggestionCard({ suggestion }: { suggestion: SlackSuggestion }) {
-  const recipientDisplay = suggestion.recipientType === 'channel'
-    ? `#${suggestion.recipientName}`
-    : `@${suggestion.recipientName}`;
+  const recipientDisplay =
+    suggestion.recipientType === 'channel'
+      ? `#${suggestion.recipientName}`
+      : `@${suggestion.recipientName}`;
 
   return (
     <div className="suggestion-card">
@@ -872,12 +890,12 @@ async function editSuggestion(id: string, newMessage: string) {
 
 #### Placement Recommendations
 
-| Context | Location |
-|---------|----------|
+| Context       | Location                      |
+| ------------- | ----------------------------- |
 | Meeting ended | Below meeting summary section |
-| Task created | In task suggestion card |
-| Action items | After action items list |
-| Chat response | Below AI answer |
+| Task created  | In task suggestion card       |
+| Action items  | After action items list       |
+| Chat response | Below AI answer               |
 
 ### Configuration
 
@@ -938,19 +956,19 @@ Suggestion processing is fully async using Inngest for durability and retry hand
 
 #### Inngest Functions
 
-| Function | Event | Purpose |
-|----------|-------|---------|
-| `suggestion-generate` | `suggestion/generate` | Main processing with rule evaluation |
-| `suggestion-created` | `suggestion/created` | Emits cross-service notification event |
-| `suggestion-sent` | `suggestion/sent` | Tracks sent suggestions |
-| `suggestion-skipped` | `suggestion/skipped` | Tracks skipped suggestions |
+| Function              | Event                 | Purpose                                |
+| --------------------- | --------------------- | -------------------------------------- |
+| `suggestion-generate` | `suggestion/generate` | Main processing with rule evaluation   |
+| `suggestion-created`  | `suggestion/created`  | Emits cross-service notification event |
+| `suggestion-sent`     | `suggestion/sent`     | Tracks sent suggestions                |
+| `suggestion-skipped`  | `suggestion/skipped`  | Tracks skipped suggestions             |
 
 #### Durable Step Execution
 
 ```typescript
 // Rules are evaluated outside step.run() (contain functions)
 const matchingRules = evaluateRulesStandalone(context);
-const matchingRuleIds = matchingRules.map(r => r.id);
+const matchingRuleIds = matchingRules.map((r) => r.id);
 
 // Each rule processed in its own durable step
 for (const ruleId of matchingRuleIds) {
@@ -1021,7 +1039,7 @@ When a suggestion is created, the desktop app receives real-time notification vi
     contextType: string;
     contextId: string;
     preview: string;
-  };
+  }
 }
 
 // WebSocket event: suggestion:ready
@@ -1047,25 +1065,25 @@ socket.on('suggestion:ready', (payload: SuggestionReadyPayload) => {
 
 ### Files Created (Phase 6 Quality Improvements)
 
-| File | Purpose |
-|------|---------|
-| `src/ai/ai.service.ts` | Vercel AI SDK gateway wrapper |
-| `src/inngest/functions/suggestion-processor.ts` | Standalone processing functions for Inngest |
-| `src/slack/suggestions/suggestion.service.spec.ts` | Unit tests for SuggestionService |
-| `src/slack/suggestions/suggestion-rules.service.spec.ts` | Unit tests for rule evaluation |
-| `src/slack/suggestions/suggestion-ai.service.spec.ts` | Unit tests for AI refinement |
-| `src/slack/suggestions/suggestion.controller.spec.ts` | Controller integration tests |
-| `src/inngest/functions/suggestion-processor.spec.ts` | Standalone processor tests |
+| File                                                     | Purpose                                     |
+| -------------------------------------------------------- | ------------------------------------------- |
+| `src/ai/ai.service.ts`                                   | Vercel AI SDK gateway wrapper               |
+| `src/inngest/functions/suggestion-processor.ts`          | Standalone processing functions for Inngest |
+| `src/slack/suggestions/suggestion.service.spec.ts`       | Unit tests for SuggestionService            |
+| `src/slack/suggestions/suggestion-rules.service.spec.ts` | Unit tests for rule evaluation              |
+| `src/slack/suggestions/suggestion-ai.service.spec.ts`    | Unit tests for AI refinement                |
+| `src/slack/suggestions/suggestion.controller.spec.ts`    | Controller integration tests                |
+| `src/inngest/functions/suggestion-processor.spec.ts`     | Standalone processor tests                  |
 
 ### Files in Meeting Service (Cross-Service WebSocket)
 
-| File | Purpose |
-|------|---------|
-| `src/inngest/workflows/suggestion-notification.workflow.ts` | Subscribes to cross-service event |
-| `src/websocket/websocket.service.ts` | Added `emitSuggestionReady()` method |
-| `src/websocket/websocket.types.ts` | Added `SuggestionReadyPayload` type |
-| `src/inngest/inngest.client.ts` | Added `notification/suggestion.ready` event type |
-| `src/inngest/inngest.functions.ts` | Registered suggestion notification workflow |
+| File                                                        | Purpose                                          |
+| ----------------------------------------------------------- | ------------------------------------------------ |
+| `src/inngest/workflows/suggestion-notification.workflow.ts` | Subscribes to cross-service event                |
+| `src/websocket/websocket.service.ts`                        | Added `emitSuggestionReady()` method             |
+| `src/websocket/websocket.types.ts`                          | Added `SuggestionReadyPayload` type              |
+| `src/inngest/inngest.client.ts`                             | Added `notification/suggestion.ready` event type |
+| `src/inngest/inngest.functions.ts`                          | Registered suggestion notification workflow      |
 
 ---
 
@@ -1120,23 +1138,23 @@ Slack's "Agents & AI Apps" feature allows apps to appear in a dedicated section 
 
 ### Files Created
 
-| File | Purpose |
-|------|---------|
-| `src/slack/agent/agent.types.ts` | TypeScript types for intents, prompts, context |
+| File                                       | Purpose                                                  |
+| ------------------------------------------ | -------------------------------------------------------- |
+| `src/slack/agent/agent.types.ts`           | TypeScript types for intents, prompts, context           |
 | `src/slack/agent/intent-parser.service.ts` | AI-powered intent classification with fast-path patterns |
-| `src/slack/agent/slack-agent.service.ts` | Main agent orchestrator, response generation |
-| `src/slack/agent/slack-agent.module.ts` | NestJS module registration |
-| `src/slack/agent/index.ts` | Public exports |
+| `src/slack/agent/slack-agent.service.ts`   | Main agent orchestrator, response generation             |
+| `src/slack/agent/slack-agent.module.ts`    | NestJS module registration                               |
+| `src/slack/agent/index.ts`                 | Public exports                                           |
 
 ### Files Modified
 
-| File | Changes |
-|------|---------|
-| `src/slack/slack-oauth.service.ts` | Added `assistant:write` and `im:read` scopes |
-| `src/slack/slack-api.service.ts` | Added assistant thread methods (`setStatus`, `setSuggestedPrompts`, `setTitle`) |
-| `src/slack/types/events.types.ts` | Added `assistant_thread_started`, `assistant_thread_context_changed` event schemas |
-| `src/slack/slack-events.service.ts` | Added routing for assistant events and DM messages |
-| `src/slack/slack.module.ts` | Imported SlackAgentModule, exported agent services |
+| File                                | Changes                                                                            |
+| ----------------------------------- | ---------------------------------------------------------------------------------- |
+| `src/slack/slack-oauth.service.ts`  | Added `assistant:write` and `im:read` scopes                                       |
+| `src/slack/slack-api.service.ts`    | Added assistant thread methods (`setStatus`, `setSuggestedPrompts`, `setTitle`)    |
+| `src/slack/types/events.types.ts`   | Added `assistant_thread_started`, `assistant_thread_context_changed` event schemas |
+| `src/slack/slack-events.service.ts` | Added routing for assistant events and DM messages                                 |
+| `src/slack/slack.module.ts`         | Imported SlackAgentModule, exported agent services                                 |
 
 ### OAuth Scopes Added
 
@@ -1147,56 +1165,58 @@ im:read          # Read DM messages
 
 ### Events Handled
 
-| Event | Handler |
-|-------|---------|
-| `assistant_thread_started` | Sets initial suggested prompts when user opens DM |
-| `assistant_thread_context_changed` | Logged for future use |
-| `message` (channel_type: im) | Routes to agent for response generation |
+| Event                              | Handler                                           |
+| ---------------------------------- | ------------------------------------------------- |
+| `assistant_thread_started`         | Sets initial suggested prompts when user opens DM |
+| `assistant_thread_context_changed` | Logged for future use                             |
+| `message` (channel_type: im)       | Routes to agent for response generation           |
 
 ### Intent Types
 
-| Intent | Description | Example |
-|--------|-------------|---------|
-| `greeting` | User greeting | "Hi", "Hello" |
-| `help` | User asks for help | "What can you do?" |
-| `meeting_summary` | Query meeting summaries | "What happened today?" |
-| `task_list` | List user's tasks | "Show my tasks" |
-| `task_create` | Create a new task | "Create task: Review PR" |
-| `search_meetings` | Search meetings | "Find meetings about API" |
-| `share_to_channel` | Share content | "Share to #team" |
-| `general_question` | Fallback | Any other query |
+| Intent             | Description             | Example                   |
+| ------------------ | ----------------------- | ------------------------- |
+| `greeting`         | User greeting           | "Hi", "Hello"             |
+| `help`             | User asks for help      | "What can you do?"        |
+| `meeting_summary`  | Query meeting summaries | "What happened today?"    |
+| `task_list`        | List user's tasks       | "Show my tasks"           |
+| `task_create`      | Create a new task       | "Create task: Review PR"  |
+| `search_meetings`  | Search meetings         | "Find meetings about API" |
+| `share_to_channel` | Share content           | "Share to #team"          |
+| `general_question` | Fallback                | Any other query           |
 
 ### Suggested Prompts
 
 The agent sets contextual follow-up prompts after each response:
 
-| Context | Suggested Prompts |
-|---------|-------------------|
-| Initial | "Meeting summary", "My tasks", "Action items", "Help" |
-| After meeting_summary | "Action items", "Share", "Attendees" |
-| After task_list | "Create task", "Overdue", "Meeting tasks" |
-| After greeting/help | Default prompts |
+| Context               | Suggested Prompts                                     |
+| --------------------- | ----------------------------------------------------- |
+| Initial               | "Meeting summary", "My tasks", "Action items", "Help" |
+| After meeting_summary | "Action items", "Share", "Attendees"                  |
+| After task_list       | "Create task", "Overdue", "Meeting tasks"             |
+| After greeting/help   | Default prompts                                       |
 
 ### Slack API Methods Used
 
-| Method | Purpose |
-|--------|---------|
-| `assistant.threads.setStatus` | Show "Thinking..." indicator |
+| Method                                  | Purpose                      |
+| --------------------------------------- | ---------------------------- |
+| `assistant.threads.setStatus`           | Show "Thinking..." indicator |
 | `assistant.threads.setSuggestedPrompts` | Set follow-up prompt buttons |
-| `assistant.threads.setTitle` | Set conversation title |
-| `conversations.replies` | Get conversation history |
-| `chat.postMessage` | Send response in thread |
+| `assistant.threads.setTitle`            | Set conversation title       |
+| `conversations.replies`                 | Get conversation history     |
+| `chat.postMessage`                      | Send response in thread      |
 
 ### Slack App Configuration
 
 Add these settings in api.slack.com/apps:
 
 #### Enable Agents & AI Assistants
+
 ```
 Features > App Home > Agents & AI Assistants: ON
 ```
 
 #### Event Subscriptions
+
 ```
 Add to bot events:
   - assistant_thread_started
@@ -1205,6 +1225,7 @@ Add to bot events:
 ```
 
 #### OAuth Scopes
+
 ```
 Add to Bot Token Scopes:
   - assistant:write
@@ -1221,14 +1242,14 @@ The agent uses a two-tier approach:
 
 ```typescript
 // Intent parsing flow
-const fastIntent = tryFastParse(text);  // Pattern matching
+const fastIntent = tryFastParse(text); // Pattern matching
 if (fastIntent) return fastIntent;
 
 if (aiService.isAvailable()) {
-  return await parseWithAI(text);  // LLM classification
+  return await parseWithAI(text); // LLM classification
 }
 
-return fallbackParse(text);  // Keyword-based
+return fallbackParse(text); // Keyword-based
 ```
 
 ### Cross-Service Integration (Placeholder)
@@ -1243,6 +1264,7 @@ private async createTask(context, title, assignee, dueDate): Promise<boolean>
 ```
 
 To enable full functionality, implement HTTP clients to:
+
 - Meeting Service: `/api/meetings/search`, `/api/meetings/:id/summary`
 - Task Service: `/api/tasks`, `/api/tasks/create`
 
@@ -1331,72 +1353,73 @@ Phase 8 consolidates all AI processing into Meeting Service while exposing Slack
 
 #### Communication Service
 
-| File | Purpose |
-|------|---------|
-| `src/common/guards/internal-service.guard.ts` | Service-to-service authentication guard |
-| `src/slack/internal/slack-internal.service.ts` | Business logic for internal Slack API |
-| `src/slack/internal/slack-internal.controller.ts` | REST endpoints for internal Slack API |
-| `src/slack/internal/index.ts` | Public exports |
-| `src/common/guards/internal-service.guard.spec.ts` | Guard unit tests |
-| `src/slack/internal/slack-internal.service.spec.ts` | Service unit tests |
-| `src/slack/internal/slack-internal.controller.spec.ts` | Controller unit tests |
+| File                                                   | Purpose                                 |
+| ------------------------------------------------------ | --------------------------------------- |
+| `src/common/guards/internal-service.guard.ts`          | Service-to-service authentication guard |
+| `src/slack/internal/slack-internal.service.ts`         | Business logic for internal Slack API   |
+| `src/slack/internal/slack-internal.controller.ts`      | REST endpoints for internal Slack API   |
+| `src/slack/internal/index.ts`                          | Public exports                          |
+| `src/common/guards/internal-service.guard.spec.ts`     | Guard unit tests                        |
+| `src/slack/internal/slack-internal.service.spec.ts`    | Service unit tests                      |
+| `src/slack/internal/slack-internal.controller.spec.ts` | Controller unit tests                   |
 
 #### Meeting Service
 
-| File | Purpose |
-|------|---------|
+| File                                                 | Purpose                               |
+| ---------------------------------------------------- | ------------------------------------- |
 | `src/common/clients/communication-service.client.ts` | HTTP client for Communication Service |
-| `src/common/clients/index.ts` | Public exports |
+| `src/common/clients/index.ts`                        | Public exports                        |
 
 ### Files Modified
 
 #### Communication Service
 
-| File | Changes |
-|------|---------|
-| `src/slack/slack.types.ts` | Added `SlackChannelInfo`, `SlackMessage`, `SlackSearchResult` types |
-| `src/slack/slack-api.service.ts` | Added `getConversationMessages`, `getThreadReplies`, `getChannelInfo`, `searchMessages`, `listDirectMessageChannels` methods |
-| `src/common/guards/index.ts` | Export `InternalServiceGuard` |
-| `src/slack/slack.module.ts` | Register `SlackInternalController`, `SlackInternalService` |
-| `src/slack/agent/slack-agent.service.ts` | Added Slack tool status messages and contextual prompts |
+| File                                     | Changes                                                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `src/slack/slack.types.ts`               | Added `SlackChannelInfo`, `SlackMessage`, `SlackSearchResult` types                                                          |
+| `src/slack/slack-api.service.ts`         | Added `getConversationMessages`, `getThreadReplies`, `getChannelInfo`, `searchMessages`, `listDirectMessageChannels` methods |
+| `src/common/guards/index.ts`             | Export `InternalServiceGuard`                                                                                                |
+| `src/slack/slack.module.ts`              | Register `SlackInternalController`, `SlackInternalService`                                                                   |
+| `src/slack/agent/slack-agent.service.ts` | Added Slack tool status messages and contextual prompts                                                                      |
 
 #### Meeting Service
 
-| File | Changes |
-|------|---------|
-| `src/common/index.ts` | Export clients module |
-| `src/chat/chat.module.ts` | Register `CommunicationServiceClient` |
+| File                       | Changes                                      |
+| -------------------------- | -------------------------------------------- |
+| `src/common/index.ts`      | Export clients module                        |
+| `src/chat/chat.module.ts`  | Register `CommunicationServiceClient`        |
 | `src/chat/chat.service.ts` | Added 8 Slack tools to `buildTools()` method |
 
 ### Internal API Endpoints
 
 All endpoints require:
+
 - `x-internal-service-key` header (matches `INTERNAL_SERVICE_KEY` env var)
 - `x-organization-id` header (data scoping)
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/internal/slack/conversations` | GET | Get messages from channel/DM |
-| `/internal/slack/search` | GET | Search messages across workspace |
-| `/internal/slack/channels` | GET | List accessible channels |
-| `/internal/slack/channels/:channelId` | GET | Get channel details |
-| `/internal/slack/users` | GET | List workspace users |
-| `/internal/slack/users/:userId` | GET | Get user details |
-| `/internal/slack/threads/:channelId/:threadTs` | GET | Get thread replies |
-| `/internal/slack/messages` | POST | Send message to channel/DM |
+| Endpoint                                       | Method | Description                      |
+| ---------------------------------------------- | ------ | -------------------------------- |
+| `/internal/slack/conversations`                | GET    | Get messages from channel/DM     |
+| `/internal/slack/search`                       | GET    | Search messages across workspace |
+| `/internal/slack/channels`                     | GET    | List accessible channels         |
+| `/internal/slack/channels/:channelId`          | GET    | Get channel details              |
+| `/internal/slack/users`                        | GET    | List workspace users             |
+| `/internal/slack/users/:userId`                | GET    | Get user details                 |
+| `/internal/slack/threads/:channelId/:threadTs` | GET    | Get thread replies               |
+| `/internal/slack/messages`                     | POST   | Send message to channel/DM       |
 
 ### Slack Tools in Meeting Service
 
-| Tool | Description |
-|------|-------------|
-| `getSlackConversations` | Get recent messages from a Slack channel or DM |
-| `searchSlackMessages` | Search for messages containing specific text |
-| `listSlackChannels` | List all Slack channels the user has access to |
-| `getSlackChannelInfo` | Get detailed information about a specific channel |
-| `listSlackUsers` | List all users in the Slack workspace |
-| `getSlackUserInfo` | Get detailed information about a specific user |
-| `getSlackThreadReplies` | Get all replies in a Slack thread |
-| `sendSlackMessage` | Send a message to a Slack channel or DM |
+| Tool                    | Description                                       |
+| ----------------------- | ------------------------------------------------- |
+| `getSlackConversations` | Get recent messages from a Slack channel or DM    |
+| `searchSlackMessages`   | Search for messages containing specific text      |
+| `listSlackChannels`     | List all Slack channels the user has access to    |
+| `getSlackChannelInfo`   | Get detailed information about a specific channel |
+| `listSlackUsers`        | List all users in the Slack workspace             |
+| `getSlackUserInfo`      | Get detailed information about a specific user    |
+| `getSlackThreadReplies` | Get all replies in a Slack thread                 |
+| `sendSlackMessage`      | Send a message to a Slack channel or DM           |
 
 ### TypeScript Types
 
@@ -1483,17 +1506,18 @@ INTERNAL_SERVICE_KEY=       # Same shared secret for making requests
 
 The internal API returns user-friendly error messages:
 
-| Error | Message |
-|-------|---------|
-| No Slack workspace | "Slack is not connected. Please connect Slack in Settings." |
-| Channel not found | "Channel not found or bot does not have access." |
-| User not found | "User not found." |
-| Not in channel | "Bot is not a member of this channel." |
-| Missing scope | "Missing required Slack permissions. Please reconnect Slack." |
+| Error              | Message                                                       |
+| ------------------ | ------------------------------------------------------------- |
+| No Slack workspace | "Slack is not connected. Please connect Slack in Settings."   |
+| Channel not found  | "Channel not found or bot does not have access."              |
+| User not found     | "User not found."                                             |
+| Not in channel     | "Bot is not a member of this channel."                        |
+| Missing scope      | "Missing required Slack permissions. Please reconnect Slack." |
 
 ### Testing
 
 Run tests:
+
 ```bash
 # Communication Service
 bun test internal-service.guard
@@ -1504,6 +1528,7 @@ bun test slack-internal.controller
 ### Usage Example
 
 Homepage AI conversation:
+
 ```
 User: "What happened in #engineering today?"
 

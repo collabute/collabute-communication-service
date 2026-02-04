@@ -70,6 +70,10 @@ export class AiService {
     return this.gateway !== null;
   }
 
+  getGateway(): ReturnType<typeof createGateway> | null {
+    return this.gateway;
+  }
+
   /**
    * Generate text completion
    * Model format: "provider/model" (e.g., "fireworks/kimi-k2.5")
