@@ -24,11 +24,14 @@ import { SlackReactionsService } from './slack-reactions.service';
 import { SlackUserMatcherService } from './slack-user-matcher.service';
 import {
   AddReactionSchema,
+  MatchParticipantsSchema,
   RemoveReactionSchema,
   SendDmSchema,
   SendMessageSchema,
   SlackOAuthCallbackSchema,
   type AddReactionInput,
+  type MatchParticipantsInput,
+  type MatchParticipantsResponse,
   type RemoveReactionInput,
   type SendDmInput,
   type SendMessageInput,
@@ -172,6 +175,28 @@ export class SlackController {
 
     this.logger.log(`Syncing Slack users for org ${user.organizationId}`);
     return this.matcherService.syncAndMatchUsers(user.organizationId);
+  }
+
+  @Post('match-participants')
+  async matchParticipants(
+    @CurrentUser() user: RequestUser,
+    @Body() input: MatchParticipantsInput,
+  ): Promise<MatchParticipantsResponse> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = MatchParticipantsSchema.parse(input);
+    this.logger.debug(
+      `Matching ${validated.participantEmails.length} participants for meeting ${validated.meetingId}`,
+    );
+
+    const matches = await this.matcherService.matchParticipantsToSlack(
+      user.organizationId,
+      validated.participantEmails,
+    );
+
+    return { matches };
   }
 
   @Post('send-message')

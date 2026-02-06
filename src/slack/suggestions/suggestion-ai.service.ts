@@ -13,7 +13,7 @@ import type {
   Recipient,
 } from './suggestion.types';
 
-const DEFAULT_MODEL = 'vertex/gemini-3-flash';
+const DEFAULT_MODEL = 'anthropic/claude-haiku-4.5';
 
 // Zod schema for AI refinement response
 const AIRefinementResponseSchema = z.object({

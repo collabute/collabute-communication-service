@@ -372,6 +372,55 @@ export class SlackApiService {
     }
   }
 
+  /**
+   * Look up a Slack user by email address.
+   */
+  async lookupUserByEmail(
+    organizationId: string,
+    email: string,
+  ): Promise<SlackUser | null> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'users.lookupByEmail',
+        () => client.users.lookupByEmail({ email }),
+      );
+
+      if (!result.ok || !result.user) {
+        return null;
+      }
+
+      const user = result.user;
+      return {
+        id: user.id ?? '',
+        name: user.name ?? '',
+        realName: user.real_name,
+        email: user.profile?.email,
+        isBot: user.is_bot ?? false,
+        isDeleted: user.deleted ?? false,
+        profile: user.profile
+          ? {
+              email: user.profile.email,
+              displayName: user.profile.display_name,
+              realName: user.profile.real_name,
+              image72: user.profile.image_72,
+            }
+          : undefined,
+      };
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      // users_not_found is expected when email doesn't exist in workspace
+      if (!errorDetails.includes('users_not_found')) {
+        this.logger.warn(
+          `Failed to lookup Slack user by email ${email}: ${errorDetails}`,
+        );
+      }
+      return null;
+    }
+  }
+
   clearCache(organizationId: string): void {
     this.clientCache.delete(organizationId);
   }

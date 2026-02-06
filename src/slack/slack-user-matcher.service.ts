@@ -8,7 +8,11 @@ import {
   members,
 } from '../database';
 import { SlackApiService } from './slack-api.service';
-import type { UserMatchResult } from './slack.types';
+import type {
+  UserMatchResult,
+  SlackRecipientMatch,
+  MatchConfidence,
+} from './slack.types';
 
 @Injectable()
 export class SlackUserMatcherService {
@@ -214,6 +218,149 @@ export class SlackUserMatcherService {
     }
 
     return { platformUserId: null, slackUserId: null };
+  }
+
+  /**
+   * Match a list of participant emails to Slack users.
+   * Returns matches with confidence levels and profile info.
+   */
+  async matchParticipantsToSlack(
+    organizationId: string,
+    participantEmails: string[],
+  ): Promise<SlackRecipientMatch[]> {
+    const [workspace] = await this.drizzle.db
+      .select()
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.organizationId, organizationId))
+      .limit(1);
+
+    const results: SlackRecipientMatch[] = [];
+
+    for (const email of participantEmails) {
+      const match = await this.matchSingleParticipant(
+        organizationId,
+        email,
+        workspace?.id ?? null,
+      );
+      results.push(match);
+    }
+
+    this.logger.debug(
+      `Matched ${results.filter((r) => r.slackUserId).length}/${results.length} participants to Slack`,
+    );
+
+    return results;
+  }
+
+  /**
+   * Match a single participant email to a Slack user.
+   */
+  private async matchSingleParticipant(
+    organizationId: string,
+    email: string,
+    workspaceId: string | null,
+  ): Promise<SlackRecipientMatch> {
+    const normalizedEmail = email.toLowerCase();
+
+    // Default result if no match found
+    const noMatch: SlackRecipientMatch = {
+      participantEmail: email,
+      participantName: this.extractNameFromEmail(email),
+      slackUserId: null,
+      slackUserName: null,
+      slackAvatarUrl: null,
+      matchConfidence: 'none',
+    };
+
+    if (!workspaceId) {
+      return noMatch;
+    }
+
+    // Check if we have this user in slackIdentities (high confidence)
+    const [identity] = await this.drizzle.db
+      .select()
+      .from(slackIdentities)
+      .where(
+        and(
+          eq(slackIdentities.slackEmail, normalizedEmail),
+          eq(slackIdentities.workspaceId, workspaceId),
+        ),
+      )
+      .limit(1);
+
+    if (identity) {
+      // Fetch profile from Slack for avatar
+      const profile = await this.fetchSlackUserProfile(
+        organizationId,
+        identity.slackUserId,
+      );
+
+      return {
+        participantEmail: email,
+        participantName: profile?.realName ?? identity.slackUsername ?? this.extractNameFromEmail(email),
+        slackUserId: identity.slackUserId,
+        slackUserName: identity.slackUsername,
+        slackAvatarUrl: profile?.avatarUrl ?? null,
+        matchConfidence: 'high',
+      };
+    }
+
+    // Try to find user directly in Slack API (medium confidence)
+    try {
+      const slackUser = await this.slackApi.lookupUserByEmail(
+        organizationId,
+        normalizedEmail,
+      );
+
+      if (slackUser) {
+        return {
+          participantEmail: email,
+          participantName: slackUser.realName ?? slackUser.name ?? this.extractNameFromEmail(email),
+          slackUserId: slackUser.id,
+          slackUserName: slackUser.name ?? null,
+          slackAvatarUrl: slackUser.profile?.image72 ?? null,
+          matchConfidence: 'medium',
+        };
+      }
+    } catch (error) {
+      this.logger.debug(`Could not find Slack user for email ${email}: ${error}`);
+    }
+
+    return noMatch;
+  }
+
+  /**
+   * Fetch Slack user profile for avatar and display name.
+   */
+  private async fetchSlackUserProfile(
+    organizationId: string,
+    slackUserId: string,
+  ): Promise<{ realName: string | null; avatarUrl: string | null } | null> {
+    try {
+      const user = await this.slackApi.getUserInfo(organizationId, slackUserId);
+      if (user) {
+        return {
+          realName: user.realName ?? user.profile?.realName ?? null,
+          avatarUrl: user.profile?.image72 ?? null,
+        };
+      }
+    } catch (error) {
+      this.logger.debug(`Could not fetch profile for ${slackUserId}: ${error}`);
+    }
+    return null;
+  }
+
+  /**
+   * Extract a display name from an email address.
+   */
+  private extractNameFromEmail(email: string): string {
+    const [localPart] = email.split('@');
+    // Convert john.doe or john_doe to "John Doe"
+    return localPart
+      .replace(/[._-]/g, ' ')
+      .split(' ')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ');
   }
 
   private fuzzyMatchByName(

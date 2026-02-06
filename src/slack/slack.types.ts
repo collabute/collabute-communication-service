@@ -130,3 +130,26 @@ export interface SlackReactionsResponse {
   timestamp: string;
   reactions: SlackReaction[];
 }
+
+// Match Participants
+export const MatchParticipantsSchema = z.object({
+  meetingId: z.string(),
+  participantEmails: z.array(z.string().email()),
+});
+
+export type MatchParticipantsInput = z.infer<typeof MatchParticipantsSchema>;
+
+export type MatchConfidence = 'high' | 'medium' | 'low' | 'none';
+
+export interface SlackRecipientMatch {
+  participantEmail: string;
+  participantName: string;
+  slackUserId: string | null;
+  slackUserName: string | null;
+  slackAvatarUrl: string | null;
+  matchConfidence: MatchConfidence;
+}
+
+export interface MatchParticipantsResponse {
+  matches: SlackRecipientMatch[];
+}
