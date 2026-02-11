@@ -18,6 +18,7 @@ import {
   Public,
   type RequestUser,
 } from '../common';
+import { RequirePermissions, Permission } from '../common/guards/permissions.guard';
 import { SlackApiService } from './slack-api.service';
 import { SlackOAuthService } from './slack-oauth.service';
 import { SlackReactionsService } from './slack-reactions.service';
@@ -55,6 +56,7 @@ export class SlackController {
   ) {}
 
   @Get('status')
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async getStatus(@CurrentUser() user: RequestUser): Promise<{
     connected: boolean;
     workspaceName: string | null;
@@ -91,6 +93,7 @@ export class SlackController {
   }
 
   @Get('oauth/install-url')
+  @RequirePermissions(Permission.INTEGRATION_CONNECT)
   getInstallUrl(@CurrentUser() user: RequestUser): { url: string } {
     if (!this.oauthService.isConfigured()) {
       throw new BadRequestException('Slack integration is not configured');
@@ -106,6 +109,7 @@ export class SlackController {
   }
 
   @Get('oauth/install')
+  @RequirePermissions(Permission.INTEGRATION_CONNECT)
   initiateOAuth(@CurrentUser() user: RequestUser, @Res() res: Response): void {
     if (!this.oauthService.isConfigured()) {
       throw new BadRequestException('Slack integration is not configured');
@@ -140,6 +144,7 @@ export class SlackController {
   }
 
   @Post('disconnect')
+  @RequirePermissions(Permission.INTEGRATION_DISCONNECT)
   async disconnect(
     @CurrentUser() user: RequestUser,
   ): Promise<{ message: string }> {
