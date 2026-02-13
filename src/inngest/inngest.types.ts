@@ -28,9 +28,7 @@ export interface SlackMessageEventData extends SlackEventContext {
   event: MessageEvent;
 }
 
-export interface SlackAppUninstalledEventData extends SlackEventContext {
-  // Empty - just context
-}
+export type SlackAppUninstalledEventData = SlackEventContext;
 
 export interface SlackTokensRevokedEventData extends SlackEventContext {
   tokens: {

@@ -248,6 +248,7 @@ export class SlackEventsService {
     event: AssistantThreadContextChangedEvent,
     context: { teamId: string; eventId: string; eventTime: number },
   ): Promise<void> {
+    void context;
     const parsed = AssistantThreadContextChangedEventSchema.safeParse(event);
     if (!parsed.success) {
       this.logger.warn(

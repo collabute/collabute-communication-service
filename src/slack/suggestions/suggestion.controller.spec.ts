@@ -12,6 +12,8 @@ describe('SuggestionController', () => {
   const mockUser: RequestUser = {
     id: 'user-123',
     organizationId: 'org-123',
+    role: 'member',
+    permissions: [],
   };
 
   const mockSuggestion: SlackSuggestion = {

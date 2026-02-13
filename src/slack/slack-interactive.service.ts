@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { eq, and } from 'drizzle-orm';
 import {
   DrizzleService,
-  slackWorkspaces,
   slackIdentities,
   tasks,
   slackMessageThreads,

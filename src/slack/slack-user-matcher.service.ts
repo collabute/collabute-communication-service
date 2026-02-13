@@ -8,11 +8,7 @@ import {
   members,
 } from '../database';
 import { SlackApiService } from './slack-api.service';
-import type {
-  UserMatchResult,
-  SlackRecipientMatch,
-  MatchConfidence,
-} from './slack.types';
+import type { UserMatchResult, SlackRecipientMatch } from './slack.types';
 
 @Injectable()
 export class SlackUserMatcherService {
@@ -297,7 +293,10 @@ export class SlackUserMatcherService {
 
       return {
         participantEmail: email,
-        participantName: profile?.realName ?? identity.slackUsername ?? this.extractNameFromEmail(email),
+        participantName:
+          profile?.realName ??
+          identity.slackUsername ??
+          this.extractNameFromEmail(email),
         slackUserId: identity.slackUserId,
         slackUserName: identity.slackUsername,
         slackAvatarUrl: profile?.avatarUrl ?? null,
@@ -315,7 +314,10 @@ export class SlackUserMatcherService {
       if (slackUser) {
         return {
           participantEmail: email,
-          participantName: slackUser.realName ?? slackUser.name ?? this.extractNameFromEmail(email),
+          participantName:
+            slackUser.realName ??
+            slackUser.name ??
+            this.extractNameFromEmail(email),
           slackUserId: slackUser.id,
           slackUserName: slackUser.name ?? null,
           slackAvatarUrl: slackUser.profile?.image72 ?? null,
@@ -323,7 +325,9 @@ export class SlackUserMatcherService {
         };
       }
     } catch (error) {
-      this.logger.debug(`Could not find Slack user for email ${email}: ${error}`);
+      this.logger.debug(
+        `Could not find Slack user for email ${email}: ${error}`,
+      );
     }
 
     return noMatch;

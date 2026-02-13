@@ -157,7 +157,7 @@ export class MeetingServiceClient {
                 if (event.type === 'done' || event.type === 'error') {
                   return;
                 }
-              } catch (e) {
+              } catch {
                 this.logger.warn(`Failed to parse SSE event: ${data}`);
               }
             }
@@ -193,7 +193,7 @@ export class MeetingServiceClient {
         },
       );
       return { type: 'calendar_events', events };
-    } catch (error) {
+    } catch {
       return {
         type: 'calendar_events',
         events: [],
@@ -225,7 +225,7 @@ export class MeetingServiceClient {
         },
       );
       return { type: 'calendar_events', events };
-    } catch (error) {
+    } catch {
       return { type: 'calendar_events', events: [] };
     }
   }
@@ -247,7 +247,7 @@ export class MeetingServiceClient {
         },
       );
       return { type: 'meetings', meetings: response.meetings ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'meetings', meetings: [] };
     }
   }
@@ -267,7 +267,7 @@ export class MeetingServiceClient {
         ctx,
       );
       return { type: 'meeting_summary', meeting };
-    } catch (error) {
+    } catch {
       return {
         type: 'meeting_summary',
         meeting: null,

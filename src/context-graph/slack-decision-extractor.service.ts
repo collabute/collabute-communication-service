@@ -260,7 +260,7 @@ export class SlackDecisionExtractorService {
         decisions: ExtractedDecision[];
       };
       return result.decisions ?? [];
-    } catch (error) {
+    } catch {
       this.logger.warn(
         'Failed to call decision extraction API, using local fallback',
       );

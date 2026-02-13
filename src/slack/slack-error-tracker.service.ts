@@ -260,8 +260,9 @@ export class SlackErrorTrackerService {
 
   private isRetryable(
     category: SlackErrorCategory,
-    _errorCode: string,
+    _errorCode?: string,
   ): boolean {
+    void _errorCode; // Reserved for future retry logic
     switch (category) {
       case 'rate_limit':
       case 'network':

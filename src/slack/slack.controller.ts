@@ -18,7 +18,10 @@ import {
   Public,
   type RequestUser,
 } from '../common';
-import { RequirePermissions, Permission } from '../common/guards/permissions.guard';
+import {
+  RequirePermissions,
+  Permission,
+} from '../common/guards/permissions.guard';
 import { SlackApiService } from './slack-api.service';
 import { SlackOAuthService } from './slack-oauth.service';
 import { SlackReactionsService } from './slack-reactions.service';

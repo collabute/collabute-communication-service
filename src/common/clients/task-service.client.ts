@@ -87,7 +87,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'tasks', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'tasks', tasks: [] };
     }
   }
@@ -109,7 +109,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'overdue_tasks', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'overdue_tasks', tasks: [] };
     }
   }
@@ -166,7 +166,7 @@ export class TaskServiceClient {
         type: 'task_suggestions',
         suggestions: response.suggestions ?? [],
       };
-    } catch (error) {
+    } catch {
       return { type: 'task_suggestions', suggestions: [] };
     }
   }
@@ -188,7 +188,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'project_stats', stats: response };
-    } catch (error) {
+    } catch {
       return {
         type: 'project_stats',
         stats: null,
@@ -214,7 +214,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'recent_activity', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'recent_activity', tasks: [] };
     }
   }
@@ -246,7 +246,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'tasks', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'tasks', tasks: [] };
     }
   }

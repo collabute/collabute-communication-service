@@ -3,7 +3,12 @@ import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
 
-const { slackMessageThreads, slackMessageBuffer, slackSuggestions, slackWorkspaces } = schema;
+const {
+  slackMessageThreads,
+  slackMessageBuffer,
+  slackSuggestions,
+  slackWorkspaces,
+} = schema;
 
 // Handler for reaction_added events
 export const handleSlackReactionAdded = inngest.createFunction(
@@ -255,7 +260,10 @@ export const handleSlackAppUninstalled = inngest.createFunction(
 
     // Get workspace with organizationId for suggestions cleanup
     const [fullWorkspace] = await db
-      .select({ id: slackWorkspaces.id, organizationId: slackWorkspaces.organizationId })
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
       .from(slackWorkspaces)
       .where(eq(slackWorkspaces.teamId, teamId))
       .limit(1);
@@ -278,7 +286,9 @@ export const handleSlackAppUninstalled = inngest.createFunction(
     if (fullWorkspace?.organizationId) {
       await db
         .delete(slackSuggestions)
-        .where(eq(slackSuggestions.organizationId, fullWorkspace.organizationId));
+        .where(
+          eq(slackSuggestions.organizationId, fullWorkspace.organizationId),
+        );
     }
 
     // Delete identities

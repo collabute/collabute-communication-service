@@ -5,7 +5,6 @@ import { InternalServiceGuard } from './internal-service.guard';
 
 describe('InternalServiceGuard', () => {
   let guard: InternalServiceGuard;
-  let configService: jest.Mocked<ConfigService>;
 
   const createMockExecutionContext = (
     headers: Record<string, string | undefined>,
@@ -34,7 +33,7 @@ describe('InternalServiceGuard', () => {
       }).compile();
 
       guard = module.get<InternalServiceGuard>(InternalServiceGuard);
-      configService = module.get(ConfigService);
+      void module.get(ConfigService);
     });
 
     it('allows request with valid service key and organization ID', () => {
@@ -102,7 +101,7 @@ describe('InternalServiceGuard', () => {
       }).compile();
 
       guard = module.get<InternalServiceGuard>(InternalServiceGuard);
-      configService = module.get(ConfigService);
+      void module.get(ConfigService);
     });
 
     it('allows request without service key in dev mode', () => {
