@@ -30,7 +30,7 @@ COPY --from=builder /app/dist ./dist
 ENV NODE_ENV=production
 
 # Expose port (Railway sets PORT automatically)
-EXPOSE 3000
+EXPOSE 3002
 
 # Start the application
 CMD ["bun", "run", "dist/src/main.js"]
