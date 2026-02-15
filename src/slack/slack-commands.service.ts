@@ -31,7 +31,9 @@ export class SlackCommandsService {
       this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
   }
 
-  async handleCommand(payload: SlackCommandPayload): Promise<SlackCommandResponse> {
+  async handleCommand(
+    payload: SlackCommandPayload,
+  ): Promise<SlackCommandResponse> {
     const parsed = this.parseCommand(payload.text);
 
     this.logger.log(

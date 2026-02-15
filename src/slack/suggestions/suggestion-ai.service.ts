@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { generateText, Output } from 'ai';
+import { z } from 'zod';
 import { AiService } from '../../ai';
+import { GatewayMemoryClient } from '../../common';
 import type {
   AIRefinementInput,
   AIRefinementOutput,
@@ -10,7 +13,15 @@ import type {
   Recipient,
 } from './suggestion.types';
 
-const DEFAULT_MODEL = 'groq/gpt-oss-120b';
+const DEFAULT_MODEL = 'anthropic/claude-haiku-4.5';
+
+// Zod schema for AI refinement response
+const AIRefinementResponseSchema = z.object({
+  shouldSuggest: z.boolean(),
+  relevanceScore: z.number().min(0).max(1),
+  message: z.string(),
+  reasoning: z.string(),
+});
 
 const SUGGESTION_SYSTEM_PROMPT = `You are a helpful assistant that crafts professional Slack messages for workplace communication.
 
@@ -22,14 +33,6 @@ Rules:
 - Be professional but warm
 - Focus on the key information
 - Don't be overly formal or stiff
-
-Return JSON with this exact structure:
-{
-  "shouldSuggest": boolean,
-  "relevanceScore": number (0-1),
-  "message": string,
-  "reasoning": string (brief explanation)
-}
 
 Set shouldSuggest to false if the content isn't worth sharing (too trivial, no actionable info, etc.).`;
 
@@ -50,6 +53,7 @@ export class SuggestionAIService {
   constructor(
     private readonly configService: ConfigService,
     private readonly aiService: AiService,
+    private readonly gatewayMemory: GatewayMemoryClient,
   ) {
     this.model = this.configService.get<string>('AI_MODEL', DEFAULT_MODEL);
 
@@ -63,14 +67,19 @@ export class SuggestionAIService {
   /**
    * Refine a suggestion using AI or template fallback
    */
-  async refineSuggestion(input: AIRefinementInput): Promise<AIRefinementOutput> {
+  async refineSuggestion(
+    input: AIRefinementInput,
+  ): Promise<AIRefinementOutput> {
     const { rule, context, recipients } = input;
 
     if (this.aiService.isAvailable()) {
       try {
         return await this.refineWithAI(rule, context, recipients);
       } catch (error) {
-        this.logger.warn('AI refinement failed, falling back to template', error);
+        this.logger.warn(
+          'AI refinement failed, falling back to template',
+          error,
+        );
         return this.refineWithTemplate(rule, context, recipients);
       }
     }
@@ -86,36 +95,56 @@ export class SuggestionAIService {
     context: TriggerContext,
     recipients: Recipient[],
   ): Promise<AIRefinementOutput> {
-    this.logger.debug(`AI refinement for rule: ${rule.id}`);
-
-    const userPrompt = this.buildUserPrompt(rule, context, recipients);
-
-    const response = await this.aiService.generateText({
-      model: this.model,
-      messages: [
-        { role: 'system', content: SUGGESTION_SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.5,
-    });
-
-    // Parse JSON response
-    const parsed = this.parseAIResponse(response);
-
-    if (!parsed) {
-      this.logger.warn('Failed to parse AI response, falling back to template');
+    const aiGateway = this.aiService.getGateway();
+    if (!aiGateway) {
+      this.logger.warn('AI gateway not available, falling back to template');
       return this.refineWithTemplate(rule, context, recipients);
     }
 
-    const blocks = this.generateBlocks(rule, context, parsed.message);
+    this.logger.debug(`AI refinement for rule: ${rule.id}`);
+
+    // Fetch org memory context for better suggestions
+    const memory = await this.gatewayMemory.getMemory({
+      userId: context.userId,
+      organizationId: context.organizationId,
+      intentType: 'suggestion_ai',
+      channelId: (context.metadata as Record<string, unknown>).channelId as
+        | string
+        | undefined,
+    });
+
+    const systemPrompt = memory.systemPromptAddendum
+      ? `${SUGGESTION_SYSTEM_PROMPT}\n\nOrganizational Context:\n${memory.systemPromptAddendum}`
+      : SUGGESTION_SYSTEM_PROMPT;
+
+    const userPrompt = this.buildUserPrompt(rule, context, recipients);
+
+    const { output } = await generateText({
+      model: aiGateway.languageModel(this.model),
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      output: Output.object({ schema: AIRefinementResponseSchema }),
+      temperature: 0.5,
+    });
+
+    if (!output) {
+      this.logger.warn(
+        'AI did not return structured output, falling back to template',
+      );
+      return this.refineWithTemplate(rule, context, recipients);
+    }
+
+    const blocks = this.generateBlocks(rule, context, output.message);
 
     return {
-      shouldSuggest: parsed.shouldSuggest,
-      relevanceScore: Math.min(Math.max(parsed.relevanceScore, 0), 1),
-      message: parsed.message,
+      shouldSuggest: output.shouldSuggest,
+      relevanceScore: output.relevanceScore,
+      message: output.message,
       messageBlocks: blocks,
       refinedRecipients: recipients,
-      reasoning: `AI: ${parsed.reasoning}`,
+      reasoning: `AI: ${output.reasoning}`,
     };
   }
 
@@ -127,55 +156,26 @@ export class SuggestionAIService {
     context: TriggerContext,
     recipients: Recipient[],
   ): string {
-    const recipientList = recipients.map(r => `${r.type}: ${r.name}`).join(', ');
+    const recipientList = recipients
+      .map((r) => `${r.type}: ${r.name}`)
+      .join(', ');
 
-    return JSON.stringify({
-      trigger: context.trigger,
-      ruleName: rule.name,
-      ruleDescription: rule.description,
-      suggestionType: rule.suggestionType,
-      recipients: recipientList,
-      context: {
-        type: context.contextType,
-        id: context.contextId,
-        metadata: context.metadata,
+    return JSON.stringify(
+      {
+        trigger: context.trigger,
+        ruleName: rule.name,
+        ruleDescription: rule.description,
+        suggestionType: rule.suggestionType,
+        recipients: recipientList,
+        context: {
+          type: context.contextType,
+          id: context.contextId,
+          metadata: context.metadata,
+        },
       },
-    }, null, 2);
-  }
-
-  /**
-   * Parse AI JSON response with fallback
-   */
-  private parseAIResponse(response: string): {
-    shouldSuggest: boolean;
-    relevanceScore: number;
-    message: string;
-    reasoning: string;
-  } | null {
-    try {
-      // Try to extract JSON from response (may have markdown code blocks)
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) return null;
-
-      const parsed = JSON.parse(jsonMatch[0]);
-
-      if (
-        typeof parsed.shouldSuggest !== 'boolean' ||
-        typeof parsed.relevanceScore !== 'number' ||
-        typeof parsed.message !== 'string'
-      ) {
-        return null;
-      }
-
-      return {
-        shouldSuggest: parsed.shouldSuggest,
-        relevanceScore: parsed.relevanceScore,
-        message: parsed.message,
-        reasoning: parsed.reasoning ?? 'No reasoning provided',
-      };
-    } catch {
-      return null;
-    }
+      null,
+      2,
+    );
   }
 
   /**
@@ -203,7 +203,10 @@ export class SuggestionAIService {
   /**
    * Generate human-readable message from rule and context
    */
-  private generateMessage(rule: SuggestionRule, context: TriggerContext): string {
+  private generateMessage(
+    rule: SuggestionRule,
+    context: TriggerContext,
+  ): string {
     const { metadata } = context;
 
     switch (rule.id) {
@@ -246,7 +249,8 @@ export class SuggestionAIService {
     const participantCount = metadata.participants?.length ?? 0;
     const summary = metadata.summary ?? '';
 
-    const preview = summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
+    const preview =
+      summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
 
     return `📋 *${title}* just wrapped up with ${participantCount} participants.\n\n${preview}`;
   }
@@ -254,15 +258,12 @@ export class SuggestionAIService {
   private formatAbsentNotificationMessage(
     metadata: TriggerContext['metadata'],
   ): string {
-    const names = metadata.absentMentioned?.join(', ') ?? 'team members';
     const title = metadata.meetingTitle ?? 'the meeting';
 
     return `Hey! You were mentioned in *${title}* but couldn't make it. Here's what you missed...`;
   }
 
-  private formatDecisionsMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatDecisionsMessage(metadata: TriggerContext['metadata']): string {
     const decisions = metadata.decisions ?? [];
     const title = metadata.meetingTitle ?? 'Meeting';
 
@@ -275,7 +276,8 @@ export class SuggestionAIService {
       .map((d, i) => `${i + 1}. ${d}`)
       .join('\n');
 
-    const moreText = decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
+    const moreText =
+      decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
 
     return `📢 *Decisions from ${title}*\n\n${decisionList}${moreText}`;
   }

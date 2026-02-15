@@ -18,17 +18,24 @@ import {
   Public,
   type RequestUser,
 } from '../common';
+import {
+  RequirePermissions,
+  Permission,
+} from '../common/guards/permissions.guard';
 import { SlackApiService } from './slack-api.service';
 import { SlackOAuthService } from './slack-oauth.service';
 import { SlackReactionsService } from './slack-reactions.service';
 import { SlackUserMatcherService } from './slack-user-matcher.service';
 import {
   AddReactionSchema,
+  MatchParticipantsSchema,
   RemoveReactionSchema,
   SendDmSchema,
   SendMessageSchema,
   SlackOAuthCallbackSchema,
   type AddReactionInput,
+  type MatchParticipantsInput,
+  type MatchParticipantsResponse,
   type RemoveReactionInput,
   type SendDmInput,
   type SendMessageInput,
@@ -52,6 +59,7 @@ export class SlackController {
   ) {}
 
   @Get('status')
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async getStatus(@CurrentUser() user: RequestUser): Promise<{
     connected: boolean;
     workspaceName: string | null;
@@ -67,7 +75,9 @@ export class SlackController {
       };
     }
 
-    const installation = await this.oauthService.getInstallation(user.organizationId);
+    const installation = await this.oauthService.getInstallation(
+      user.organizationId,
+    );
     if (!installation) {
       return {
         connected: false,
@@ -86,6 +96,7 @@ export class SlackController {
   }
 
   @Get('oauth/install-url')
+  @RequirePermissions(Permission.INTEGRATION_CONNECT)
   getInstallUrl(@CurrentUser() user: RequestUser): { url: string } {
     if (!this.oauthService.isConfigured()) {
       throw new BadRequestException('Slack integration is not configured');
@@ -101,6 +112,7 @@ export class SlackController {
   }
 
   @Get('oauth/install')
+  @RequirePermissions(Permission.INTEGRATION_CONNECT)
   initiateOAuth(@CurrentUser() user: RequestUser, @Res() res: Response): void {
     if (!this.oauthService.isConfigured()) {
       throw new BadRequestException('Slack integration is not configured');
@@ -135,6 +147,7 @@ export class SlackController {
   }
 
   @Post('disconnect')
+  @RequirePermissions(Permission.INTEGRATION_DISCONNECT)
   async disconnect(
     @CurrentUser() user: RequestUser,
   ): Promise<{ message: string }> {
@@ -170,6 +183,28 @@ export class SlackController {
 
     this.logger.log(`Syncing Slack users for org ${user.organizationId}`);
     return this.matcherService.syncAndMatchUsers(user.organizationId);
+  }
+
+  @Post('match-participants')
+  async matchParticipants(
+    @CurrentUser() user: RequestUser,
+    @Body() input: MatchParticipantsInput,
+  ): Promise<MatchParticipantsResponse> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = MatchParticipantsSchema.parse(input);
+    this.logger.debug(
+      `Matching ${validated.participantEmails.length} participants for meeting ${validated.meetingId}`,
+    );
+
+    const matches = await this.matcherService.matchParticipantsToSlack(
+      user.organizationId,
+      validated.participantEmails,
+    );
+
+    return { matches };
   }
 
   @Post('send-message')

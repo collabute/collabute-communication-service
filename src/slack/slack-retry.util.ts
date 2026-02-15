@@ -77,7 +77,10 @@ export function getRetryAfter(error: unknown): number | null {
   const slackError = error as SlackApiError;
 
   // Check for rate_limited error with retry_after
-  if (slackError.data?.error === 'rate_limited' && slackError.data.retry_after) {
+  if (
+    slackError.data?.error === 'rate_limited' &&
+    slackError.data.retry_after
+  ) {
     return slackError.data.retry_after;
   }
 

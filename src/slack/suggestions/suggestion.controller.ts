@@ -9,11 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  CurrentUser,
-  InternalAuthGuard,
-  type RequestUser,
-} from '../../common';
+import { CurrentUser, InternalAuthGuard, type RequestUser } from '../../common';
 import { SuggestionService } from './suggestion.service';
 import {
   SuggestionQuerySchema,
@@ -78,9 +74,7 @@ export class SuggestionController {
       throw new BadRequestException('User must be part of an organization');
     }
 
-    this.logger.debug(
-      `Getting suggestions for ${contextType}:${contextId}`,
-    );
+    this.logger.debug(`Getting suggestions for ${contextType}:${contextId}`);
 
     return this.suggestionService.getSuggestionsForContext(
       user.organizationId,

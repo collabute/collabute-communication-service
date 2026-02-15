@@ -7,6 +7,7 @@ import { RedisModule } from './redis';
 import { InngestModule } from './inngest';
 import { SlackModule } from './slack';
 import { NotificationsModule } from './notifications';
+import { ContextGraphModule } from './context-graph/context-graph.module';
 import { AppController } from './app.controller';
 
 @Module({
@@ -25,6 +26,7 @@ import { AppController } from './app.controller';
     InngestModule,
     SlackModule,
     NotificationsModule,
+    ContextGraphModule,
   ],
   controllers: [AppController],
 })

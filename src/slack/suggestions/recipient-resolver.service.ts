@@ -351,6 +351,7 @@ export class RecipientResolverService {
     userId: string,
     organizationId: string,
   ): Promise<{ userId: string; name: string | null } | null> {
+    void organizationId;
     try {
       // This would need manager field in members table
       // For now, return null - implement when schema supports it

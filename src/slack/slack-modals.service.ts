@@ -1,12 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-import {
-  DrizzleService,
-  slackWorkspaces,
-  slackIdentities,
-  users,
-  members,
-} from '../database';
+import { DrizzleService, slackWorkspaces, users, members } from '../database';
 import type { SlackBlock } from './types/commands.types';
 import {
   type SlackModalView,
@@ -59,72 +53,26 @@ export class SlackModalsService {
 
     // Priority options
     const priorityOptions = [
-      { text: { type: 'plain_text' as const, text: '🟢 Low', emoji: true }, value: 'LOW' },
-      { text: { type: 'plain_text' as const, text: '🟡 Medium', emoji: true }, value: 'MEDIUM' },
-      { text: { type: 'plain_text' as const, text: '🟠 High', emoji: true }, value: 'HIGH' },
-      { text: { type: 'plain_text' as const, text: '🔴 Urgent', emoji: true }, value: 'URGENT' },
+      {
+        text: { type: 'plain_text' as const, text: '🟢 Low', emoji: true },
+        value: 'LOW',
+      },
+      {
+        text: { type: 'plain_text' as const, text: '🟡 Medium', emoji: true },
+        value: 'MEDIUM',
+      },
+      {
+        text: { type: 'plain_text' as const, text: '🟠 High', emoji: true },
+        value: 'HIGH',
+      },
+      {
+        text: { type: 'plain_text' as const, text: '🔴 Urgent', emoji: true },
+        value: 'URGENT',
+      },
     ];
 
     // Extract title from message (first line or first 50 chars)
     const suggestedTitle = this.extractTitle(metadata.originalText ?? '');
-
-    const blocks: SlackBlock[] = [
-      // Title input
-      {
-        type: 'section',
-        block_id: SLACK_BLOCK_IDS.TASK_TITLE,
-        text: {
-          type: 'mrkdwn',
-          text: '*Task Title*',
-        },
-        accessory: {
-          type: 'button',
-          text: { type: 'plain_text', text: ' ', emoji: true },
-          action_id: 'noop',
-        },
-      },
-      {
-        type: 'actions',
-        block_id: `${SLACK_BLOCK_IDS.TASK_TITLE}_input`,
-        elements: [],
-      },
-      // Description
-      {
-        type: 'section',
-        block_id: SLACK_BLOCK_IDS.TASK_DESCRIPTION,
-        text: {
-          type: 'mrkdwn',
-          text: '*Description*',
-        },
-      },
-      { type: 'divider' },
-      // Assignee and Priority row
-      {
-        type: 'section',
-        block_id: SLACK_BLOCK_IDS.TASK_ASSIGNEE,
-        text: {
-          type: 'mrkdwn',
-          text: '*Assignee*',
-        },
-      },
-      {
-        type: 'section',
-        block_id: SLACK_BLOCK_IDS.TASK_PRIORITY,
-        text: {
-          type: 'mrkdwn',
-          text: '*Priority*',
-        },
-      },
-      // Due date
-      {
-        type: 'section',
-        block_id: SLACK_BLOCK_IDS.TASK_DUE_DATE,
-        text: {
-          type: 'mrkdwn',
-          text: '*Due Date*',
-        },
-      },
-    ];
 
     // Build the modal with proper input blocks
     return {
@@ -158,8 +106,14 @@ export class SlackModalsService {
   private buildCreateTaskFormBlocks(
     suggestedTitle: string,
     description: string,
-    assigneeOptions: Array<{ text: { type: 'plain_text'; text: string; emoji: boolean }; value: string }>,
-    priorityOptions: Array<{ text: { type: 'plain_text'; text: string; emoji: boolean }; value: string }>,
+    assigneeOptions: Array<{
+      text: { type: 'plain_text'; text: string; emoji: boolean };
+      value: string;
+    }>,
+    priorityOptions: Array<{
+      text: { type: 'plain_text'; text: string; emoji: boolean };
+      value: string;
+    }>,
   ): SlackBlock[] {
     const blocks: SlackBlock[] = [
       // Title input
@@ -281,7 +235,11 @@ export class SlackModalsService {
     return [...blocks, ...(inputBlocks as unknown as SlackBlock[])];
   }
 
-  buildTaskCreatedSuccessModal(taskId: string, taskTitle: string, frontendUrl: string): SlackModalView {
+  buildTaskCreatedSuccessModal(
+    taskId: string,
+    taskTitle: string,
+    frontendUrl: string,
+  ): SlackModalView {
     return {
       type: 'modal',
       callback_id: SLACK_CALLBACK_IDS.TASK_CREATED_SUCCESS,
@@ -364,6 +322,8 @@ export class SlackModalsService {
     // Truncate at word boundary
     const truncated = cleaned.substring(0, 50);
     const lastSpace = truncated.lastIndexOf(' ');
-    return lastSpace > 20 ? truncated.substring(0, lastSpace) + '...' : truncated + '...';
+    return lastSpace > 20
+      ? truncated.substring(0, lastSpace) + '...'
+      : truncated + '...';
   }
 }

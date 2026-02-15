@@ -3,7 +3,12 @@ import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
 
-const { slackMessageThreads, slackWorkspaces } = schema;
+const {
+  slackMessageThreads,
+  slackMessageBuffer,
+  slackSuggestions,
+  slackWorkspaces,
+} = schema;
 
 // Handler for reaction_added events
 export const handleSlackReactionAdded = inngest.createFunction(
@@ -253,6 +258,16 @@ export const handleSlackAppUninstalled = inngest.createFunction(
       return { processed: false, reason: 'Workspace not found' };
     }
 
+    // Get workspace with organizationId for suggestions cleanup
+    const [fullWorkspace] = await db
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.teamId, teamId))
+      .limit(1);
+
     // Delete related data in order (respecting foreign key constraints)
     const { slackIdentities, slackChannels } = schema;
 
@@ -261,6 +276,20 @@ export const handleSlackAppUninstalled = inngest.createFunction(
       .delete(slackMessageThreads)
       .where(eq(slackMessageThreads.workspaceId, workspace.id))
       .returning({ id: slackMessageThreads.id });
+
+    // Delete message buffer
+    await db
+      .delete(slackMessageBuffer)
+      .where(eq(slackMessageBuffer.workspaceId, workspace.id));
+
+    // Delete suggestions
+    if (fullWorkspace?.organizationId) {
+      await db
+        .delete(slackSuggestions)
+        .where(
+          eq(slackSuggestions.organizationId, fullWorkspace.organizationId),
+        );
+    }
 
     // Delete identities
     const deletedIdentities = await db
@@ -313,7 +342,10 @@ export const handleSlackTokensRevoked = inngest.createFunction(
 
       // Find workspace for logging
       const [workspace] = await db
-        .select({ id: slackWorkspaces.id, organizationId: slackWorkspaces.organizationId })
+        .select({
+          id: slackWorkspaces.id,
+          organizationId: slackWorkspaces.organizationId,
+        })
         .from(slackWorkspaces)
         .where(eq(slackWorkspaces.teamId, teamId))
         .limit(1);
@@ -334,6 +366,81 @@ export const handleSlackTokensRevoked = inngest.createFunction(
   },
 );
 
+// Handler for decision marked events (reaction-based decision extraction)
+export const handleSlackDecisionMarked = inngest.createFunction(
+  { id: 'slack-decision-marked' },
+  { event: INNGEST_EVENTS.SLACK_DECISION_MARKED },
+  async ({ event, logger }) => {
+    const {
+      organizationId,
+      channelId,
+      threadTs,
+      messageTs,
+      emoji,
+      reactingUserId,
+    } = event.data;
+
+    logger.info('Processing decision marked event', {
+      organizationId,
+      channelId,
+      threadTs,
+      emoji,
+    });
+
+    // Call internal API on this service (Communication Service)
+    // The Inngest function runs outside NestJS DI, so we use HTTP
+    const appUrl = process.env.APP_URL ?? 'http://localhost:3003';
+    const internalKey = process.env.INTERNAL_SERVICE_KEY;
+
+    try {
+      // Call internal API endpoint to extract decisions
+      // This delegates to the SlackDecisionExtractorService
+      const response = await fetch(
+        `${appUrl}/internal/slack/extract-decisions`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-organization-id': organizationId,
+            ...(internalKey && { 'x-internal-service-key': internalKey }),
+          },
+          body: JSON.stringify({
+            organizationId,
+            channelId,
+            threadTs: threadTs || messageTs, // Use message timestamp if no thread
+            reactingUserId,
+          }),
+        },
+      );
+
+      if (!response.ok) {
+        logger.warn(`Decision extraction API returned ${response.status}`);
+        return { processed: false, reason: `API error: ${response.status}` };
+      }
+
+      const result = (await response.json()) as {
+        decisions: unknown[];
+        processingTime: number;
+      };
+
+      logger.info('Decision extraction completed', {
+        decisionsFound: result.decisions.length,
+        processingTime: result.processingTime,
+      });
+
+      return {
+        processed: true,
+        decisionsExtracted: result.decisions.length,
+        processingTime: result.processingTime,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      logger.error(`Decision extraction failed: ${message}`);
+      return { processed: false, reason: message };
+    }
+  },
+);
+
 // Export all functions for registration
 export const slackEventFunctions = [
   handleSlackReactionAdded,
@@ -342,4 +449,5 @@ export const slackEventFunctions = [
   handleSlackMessage,
   handleSlackAppUninstalled,
   handleSlackTokensRevoked,
+  handleSlackDecisionMarked,
 ];

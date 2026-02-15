@@ -42,6 +42,7 @@ export const slackWorkspacesRelations = relations(
     identities: many(slackIdentities),
     channels: many(slackChannels),
     messageThreads: many(slackMessageThreads),
+    messageBuffer: many(slackMessageBuffer),
   }),
 );
 
@@ -157,6 +158,45 @@ export const slackMessageThreadsRelations = relations(
   }),
 );
 
+// Message buffer for 15-minute batch AI evaluation
+export const slackMessageBuffer = pgTable(
+  'slack_message_buffer',
+  {
+    id: text('id').primaryKey().$defaultFn(createId),
+    workspaceId: text('workspace_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    threadTs: text('thread_ts'),
+    messageTs: text('message_ts').notNull(),
+    slackUserId: text('slack_user_id').notNull(),
+    text: text('text').notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    processed: boolean('processed').notNull().default(false),
+    batchId: text('batch_id'),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    bufferProcessIdx: index('slack_message_buffer_process_idx').on(
+      table.workspaceId,
+      table.processed,
+      table.createdAt,
+    ),
+    batchIdx: index('slack_message_buffer_batch_idx').on(table.batchId),
+  }),
+);
+
+export const slackMessageBufferRelations = relations(
+  slackMessageBuffer,
+  ({ one }) => ({
+    workspace: one(slackWorkspaces, {
+      fields: [slackMessageBuffer.workspaceId],
+      references: [slackWorkspaces.id],
+    }),
+  }),
+);
+
 // Slack suggestions for proactive sharing
 // NOTE: Run migration from collabute-gateway, not this service
 export const slackSuggestions = pgTable(
@@ -198,7 +238,10 @@ export const slackSuggestions = pgTable(
   },
   (table) => [
     index('slack_suggestions_user_status_idx').on(table.userId, table.status),
-    index('slack_suggestions_context_idx').on(table.contextType, table.contextId),
+    index('slack_suggestions_context_idx').on(
+      table.contextType,
+      table.contextId,
+    ),
     index('slack_suggestions_org_idx').on(table.organizationId),
     index('slack_suggestions_expires_idx').on(table.expiresAt),
   ],

@@ -101,7 +101,9 @@ export class SlackApiService {
     };
   }
 
-  async getClientForOrg(organizationId: string): Promise<{ client: WebClient; workspaceId: string }> {
+  async getClientForOrg(
+    organizationId: string,
+  ): Promise<{ client: WebClient; workspaceId: string }> {
     const cached = this.clientCache.get(organizationId);
     const now = Date.now();
 
@@ -370,6 +372,55 @@ export class SlackApiService {
     }
   }
 
+  /**
+   * Look up a Slack user by email address.
+   */
+  async lookupUserByEmail(
+    organizationId: string,
+    email: string,
+  ): Promise<SlackUser | null> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'users.lookupByEmail',
+        () => client.users.lookupByEmail({ email }),
+      );
+
+      if (!result.ok || !result.user) {
+        return null;
+      }
+
+      const user = result.user;
+      return {
+        id: user.id ?? '',
+        name: user.name ?? '',
+        realName: user.real_name,
+        email: user.profile?.email,
+        isBot: user.is_bot ?? false,
+        isDeleted: user.deleted ?? false,
+        profile: user.profile
+          ? {
+              email: user.profile.email,
+              displayName: user.profile.display_name,
+              realName: user.profile.real_name,
+              image72: user.profile.image_72,
+            }
+          : undefined,
+      };
+    } catch (error) {
+      const errorDetails = extractSlackErrorDetails(error);
+      // users_not_found is expected when email doesn't exist in workspace
+      if (!errorDetails.includes('users_not_found')) {
+        this.logger.warn(
+          `Failed to lookup Slack user by email ${email}: ${errorDetails}`,
+        );
+      }
+      return null;
+    }
+  }
+
   clearCache(organizationId: string): void {
     this.clientCache.delete(organizationId);
   }
@@ -523,7 +574,9 @@ export class SlackApiService {
       );
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.error(`Failed to set assistant thread status: ${errorDetails}`);
+      this.logger.error(
+        `Failed to set assistant thread status: ${errorDetails}`,
+      );
       // Non-critical, don't throw
     }
   }
@@ -607,7 +660,9 @@ export class SlackApiService {
     channelId: string,
     threadTs?: string,
     limit = 10,
-  ): Promise<Array<{ user?: string; text?: string; ts: string; bot_id?: string }>> {
+  ): Promise<
+    Array<{ user?: string; text?: string; ts: string; bot_id?: string }>
+  > {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
@@ -850,7 +905,10 @@ export class SlackApiService {
       this.logger.error(`Failed to search messages: ${errorDetails}`);
 
       // Check if it's a scope error
-      if (errorDetails.includes('missing_scope') || errorDetails.includes('not_allowed')) {
+      if (
+        errorDetails.includes('missing_scope') ||
+        errorDetails.includes('not_allowed')
+      ) {
         return {
           messages: [],
           total: 0,

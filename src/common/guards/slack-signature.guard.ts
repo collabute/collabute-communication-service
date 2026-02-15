@@ -25,13 +25,19 @@ export class SlackSignatureGuard implements CanActivate {
     this.logger.log('SlackSignatureGuard.canActivate() called');
 
     if (!this.signingSecret) {
-      this.logger.warn('SLACK_SIGNING_SECRET not configured, rejecting request');
+      this.logger.warn(
+        'SLACK_SIGNING_SECRET not configured, rejecting request',
+      );
       throw new UnauthorizedException('Slack integration not configured');
     }
 
     const request = context.switchToHttp().getRequest<Request>();
-    const signature = request.headers['x-slack-signature'] as string | undefined;
-    const timestamp = request.headers['x-slack-request-timestamp'] as string | undefined;
+    const signature = request.headers['x-slack-signature'] as
+      | string
+      | undefined;
+    const timestamp = request.headers['x-slack-request-timestamp'] as
+      | string
+      | undefined;
 
     if (!signature || !timestamp) {
       this.logger.warn('Missing Slack signature headers');
@@ -43,14 +49,18 @@ export class SlackSignatureGuard implements CanActivate {
     const currentTime = Math.floor(Date.now() / 1000);
 
     if (Math.abs(currentTime - timestampSeconds) > MAX_TIMESTAMP_AGE_SECONDS) {
-      this.logger.warn('Slack request timestamp too old, possible replay attack');
+      this.logger.warn(
+        'Slack request timestamp too old, possible replay attack',
+      );
       throw new UnauthorizedException('Request timestamp expired');
     }
 
     // Get raw body - NestJS stores it if rawBody option is enabled
     const rawBody = (request as Request & { rawBody?: Buffer }).rawBody;
 
-    this.logger.debug(`Raw body available: ${!!rawBody}, type: ${typeof rawBody}`);
+    this.logger.debug(
+      `Raw body available: ${!!rawBody}, type: ${typeof rawBody}`,
+    );
     this.logger.debug(`Request body type: ${typeof request.body}`);
 
     // Use rawBody if available, fall back to JSON.stringify for proxied requests
@@ -61,7 +71,10 @@ export class SlackSignatureGuard implements CanActivate {
 
     // Compute expected signature: v0=HMAC_SHA256(signing_secret, "v0:timestamp:body")
     const signatureBaseString = `${SLACK_SIGNATURE_VERSION}:${timestamp}:${bodyString}`;
-    const expectedSignature = `${SLACK_SIGNATURE_VERSION}=${createHmac('sha256', this.signingSecret)
+    const expectedSignature = `${SLACK_SIGNATURE_VERSION}=${createHmac(
+      'sha256',
+      this.signingSecret,
+    )
       .update(signatureBaseString)
       .digest('hex')}`;
 
