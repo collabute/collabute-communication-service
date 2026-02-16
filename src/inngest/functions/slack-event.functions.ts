@@ -3,7 +3,12 @@ import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
 
-const { slackMessageThreads, slackWorkspaces } = schema;
+const {
+  slackMessageThreads,
+  slackMessageBuffer,
+  slackSuggestions,
+  slackWorkspaces,
+} = schema;
 
 // Handler for reaction_added events
 export const handleSlackReactionAdded = inngest.createFunction(
@@ -253,6 +258,16 @@ export const handleSlackAppUninstalled = inngest.createFunction(
       return { processed: false, reason: 'Workspace not found' };
     }
 
+    // Get workspace with organizationId for suggestions cleanup
+    const [fullWorkspace] = await db
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.teamId, teamId))
+      .limit(1);
+
     // Delete related data in order (respecting foreign key constraints)
     const { slackIdentities, slackChannels } = schema;
 
@@ -261,6 +276,20 @@ export const handleSlackAppUninstalled = inngest.createFunction(
       .delete(slackMessageThreads)
       .where(eq(slackMessageThreads.workspaceId, workspace.id))
       .returning({ id: slackMessageThreads.id });
+
+    // Delete message buffer
+    await db
+      .delete(slackMessageBuffer)
+      .where(eq(slackMessageBuffer.workspaceId, workspace.id));
+
+    // Delete suggestions
+    if (fullWorkspace?.organizationId) {
+      await db
+        .delete(slackSuggestions)
+        .where(
+          eq(slackSuggestions.organizationId, fullWorkspace.organizationId),
+        );
+    }
 
     // Delete identities
     const deletedIdentities = await db
@@ -313,7 +342,10 @@ export const handleSlackTokensRevoked = inngest.createFunction(
 
       // Find workspace for logging
       const [workspace] = await db
-        .select({ id: slackWorkspaces.id, organizationId: slackWorkspaces.organizationId })
+        .select({
+          id: slackWorkspaces.id,
+          organizationId: slackWorkspaces.organizationId,
+        })
         .from(slackWorkspaces)
         .where(eq(slackWorkspaces.teamId, teamId))
         .limit(1);

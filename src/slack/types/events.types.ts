@@ -13,9 +13,11 @@ export const SlackEventCallbackSchema = z.object({
   token: z.string(),
   team_id: z.string(),
   api_app_id: z.string(),
-  event: z.object({
-    type: z.string(),
-  }).passthrough(),
+  event: z
+    .object({
+      type: z.string(),
+    })
+    .passthrough(),
   event_id: z.string(),
   event_time: z.number(),
 });
@@ -138,9 +140,15 @@ export type AppMentionEvent = z.infer<typeof AppMentionEventSchema>;
 export type MessageEvent = z.infer<typeof MessageEventSchema>;
 export type AppUninstalledEvent = z.infer<typeof AppUninstalledEventSchema>;
 export type TokensRevokedEvent = z.infer<typeof TokensRevokedEventSchema>;
-export type MemberJoinedChannelEvent = z.infer<typeof MemberJoinedChannelEventSchema>;
-export type AssistantThreadStartedEvent = z.infer<typeof AssistantThreadStartedEventSchema>;
-export type AssistantThreadContextChangedEvent = z.infer<typeof AssistantThreadContextChangedEventSchema>;
+export type MemberJoinedChannelEvent = z.infer<
+  typeof MemberJoinedChannelEventSchema
+>;
+export type AssistantThreadStartedEvent = z.infer<
+  typeof AssistantThreadStartedEventSchema
+>;
+export type AssistantThreadContextChangedEvent = z.infer<
+  typeof AssistantThreadContextChangedEventSchema
+>;
 
 export type SlackEvent =
   | ReactionAddedEvent

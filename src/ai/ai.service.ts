@@ -70,6 +70,10 @@ export class AiService {
     return this.gateway !== null;
   }
 
+  getGateway(): ReturnType<typeof createGateway> | null {
+    return this.gateway;
+  }
+
   /**
    * Generate text completion
    * Model format: "provider/model" (e.g., "fireworks/kimi-k2.5")
@@ -111,7 +115,14 @@ export class AiService {
     const model = this.gateway.languageModel(request.model);
 
     // Build tools object for streamText
-    const aiTools: Record<string, { description: string; inputSchema: z.ZodType<unknown>; execute: (args: unknown) => Promise<unknown> }> = {};
+    const aiTools: Record<
+      string,
+      {
+        description: string;
+        inputSchema: z.ZodType<unknown>;
+        execute: (args: unknown) => Promise<unknown>;
+      }
+    > = {};
     for (const [name, def] of Object.entries(request.tools)) {
       aiTools[name] = {
         description: def.description,
@@ -140,7 +151,10 @@ export class AiService {
               toolCall: {
                 id: part.toolCallId,
                 name: part.toolName,
-                arguments: ('input' in part ? (part.input as Record<string, unknown>) : {}) ?? {},
+                arguments:
+                  ('input' in part
+                    ? (part.input as Record<string, unknown>)
+                    : {}) ?? {},
               },
             };
             break;
@@ -157,7 +171,8 @@ export class AiService {
             break;
 
           case 'text-delta': {
-            const delta = 'textDelta' in part ? String(part.textDelta) : undefined;
+            const delta =
+              'textDelta' in part ? String(part.textDelta) : undefined;
             if (delta) {
               yield { type: 'chunk', content: delta };
             }

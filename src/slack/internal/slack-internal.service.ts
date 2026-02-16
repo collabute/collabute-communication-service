@@ -8,7 +8,6 @@ import type {
   SlackChannel,
   SlackChannelInfo,
   SlackMessage,
-  SlackSearchResult,
 } from '../slack.types';
 
 export interface SlackConversationsResult {

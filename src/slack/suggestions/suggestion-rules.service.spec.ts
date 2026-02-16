@@ -1,11 +1,13 @@
 import { SuggestionRulesService } from './suggestion-rules.service';
 import type { TriggerContext, SuggestionTrigger } from './suggestion.types';
+import type { GatewayMemoryClient } from '../../common';
 
 describe('SuggestionRulesService', () => {
   let service: SuggestionRulesService;
 
   beforeEach(() => {
-    service = new SuggestionRulesService();
+    const mockMemoryClient = {} as GatewayMemoryClient;
+    service = new SuggestionRulesService(mockMemoryClient);
   });
 
   describe('validateContext', () => {
@@ -180,7 +182,9 @@ describe('SuggestionRulesService', () => {
 
     it('returns empty array for unknown trigger', () => {
       // Cast to bypass type checking for testing invalid input
-      const rules = service.getRulesForTrigger('unknown.trigger' as SuggestionTrigger);
+      const rules = service.getRulesForTrigger(
+        'unknown.trigger' as SuggestionTrigger,
+      );
       expect(rules).toHaveLength(0);
     });
   });

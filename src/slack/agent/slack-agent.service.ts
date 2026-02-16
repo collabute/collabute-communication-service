@@ -175,7 +175,10 @@ export class SlackAgentService {
     const startTime = Date.now();
 
     // Get user email for context
-    const userInfo = await this.slackApi.getUserInfo(organizationId, slackUserId);
+    const userInfo = await this.slackApi.getUserInfo(
+      organizationId,
+      slackUserId,
+    );
     const userEmail = userInfo?.email;
 
     // Get or create conversation ID for this thread
@@ -201,7 +204,10 @@ export class SlackAgentService {
     // Track tool calls for follow-up prompts and audit trail
     const toolsUsed: string[] = [];
     const toolCalls: ToolCallData[] = [];
-    const pendingToolCalls: Map<string, { name: string; arguments: Record<string, unknown>; startTime: number }> = new Map();
+    const pendingToolCalls: Map<
+      string,
+      { name: string; arguments: Record<string, unknown>; startTime: number }
+    > = new Map();
     let fullResponse = '';
 
     try {
@@ -271,9 +277,14 @@ export class SlackAgentService {
 
       // Send response if we have one
       if (fullResponse.trim()) {
-        await this.slackApi.sendMessage(organizationId, channelId, fullResponse, {
-          threadTs: messageThreadTs,
-        });
+        await this.slackApi.sendMessage(
+          organizationId,
+          channelId,
+          fullResponse,
+          {
+            threadTs: messageThreadTs,
+          },
+        );
       }
 
       // Set contextual follow-up prompts
@@ -401,7 +412,9 @@ export class SlackAgentService {
     const key = this.buildConversationKey(organizationId, channelId, threadTs);
     try {
       await this.redis.set(key, conversationId, this.CONV_TTL);
-      this.logger.debug(`Saved conversation mapping: ${key} -> ${conversationId}`);
+      this.logger.debug(
+        `Saved conversation mapping: ${key} -> ${conversationId}`,
+      );
     } catch (error) {
       this.logger.warn('Failed to save conversation ID to Redis', error);
     }
@@ -515,7 +528,10 @@ export class SlackAgentService {
       // Slack tools
       getSlackConversations: [
         { title: 'Search Slack', message: 'Search for messages about...' },
-        { title: 'Other channel', message: 'Show messages from another channel' },
+        {
+          title: 'Other channel',
+          message: 'Show messages from another channel',
+        },
       ],
       searchSlackMessages: [
         { title: 'Search again', message: 'Search for something else' },
@@ -526,7 +542,10 @@ export class SlackAgentService {
         { title: 'Search', message: 'Search Slack messages' },
       ],
       getSlackChannelInfo: [
-        { title: 'Messages', message: 'Show recent messages from this channel' },
+        {
+          title: 'Messages',
+          message: 'Show recent messages from this channel',
+        },
         { title: 'Channels', message: 'List all channels' },
       ],
       listSlackUsers: [

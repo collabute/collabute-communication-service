@@ -10,10 +10,13 @@ import type {
   TriggerContext,
   SuggestionTrigger,
 } from './suggestion.types';
+import { GatewayMemoryClient } from '../../common';
 
 @Injectable()
 export class SuggestionRulesService {
   private readonly logger = new Logger(SuggestionRulesService.name);
+
+  constructor(private readonly gatewayMemory: GatewayMemoryClient) {}
 
   /**
    * Get all registered suggestion rules
@@ -55,11 +58,48 @@ export class SuggestionRulesService {
 
     if (matchingRules.length > 0) {
       this.logger.debug(
-        `Matching rules: ${matchingRules.map(r => r.id).join(', ')}`,
+        `Matching rules: ${matchingRules.map((r) => r.id).join(', ')}`,
       );
     }
 
     return matchingRules;
+  }
+
+  /**
+   * Evaluate rules with org context from memory system.
+   * Enriches TriggerContext metadata with org communication preferences
+   * and team structure before running rule evaluation.
+   */
+  async evaluateRulesWithMemory(
+    context: TriggerContext,
+  ): Promise<SuggestionRule[]> {
+    try {
+      const memory = await this.gatewayMemory.getMemory({
+        userId: context.userId,
+        organizationId: context.organizationId,
+        intentType: 'suggestion_ai',
+      });
+
+      const orgCtx = memory.structuredContext?.orgContext as
+        | Record<string, unknown>
+        | undefined;
+      if (orgCtx) {
+        context.metadata.orgContext = {
+          communicationPreferences:
+            (orgCtx.communicationPreferences as Record<string, unknown>) ??
+            undefined,
+          preferredChannels: (orgCtx.commonTopics as string[]) ?? undefined,
+          teamStructure:
+            (orgCtx.teamPatterns as Record<string, string>) ?? undefined,
+        };
+      }
+    } catch (error) {
+      this.logger.debug(
+        `Could not fetch org context for rules: ${error instanceof Error ? error.message : 'Unknown'}`,
+      );
+    }
+
+    return this.evaluateRules(context);
   }
 
   /**
@@ -80,7 +120,10 @@ export class SuggestionRulesService {
   /**
    * Validate that a context has the required metadata for a trigger
    */
-  validateContext(context: TriggerContext): { valid: boolean; errors: string[] } {
+  validateContext(context: TriggerContext): {
+    valid: boolean;
+    errors: string[];
+  } {
     const errors: string[] = [];
 
     // Common validation
@@ -113,14 +156,21 @@ export class SuggestionRulesService {
         break;
 
       case 'action_items.extracted':
-        if (!context.metadata.actionItems || context.metadata.actionItems.length === 0) {
-          errors.push('actionItems required for action_items.extracted trigger');
+        if (
+          !context.metadata.actionItems ||
+          context.metadata.actionItems.length === 0
+        ) {
+          errors.push(
+            'actionItems required for action_items.extracted trigger',
+          );
         }
         break;
 
       case 'blocker.identified':
         if (!context.metadata.blockerDescription) {
-          errors.push('blockerDescription required for blocker.identified trigger');
+          errors.push(
+            'blockerDescription required for blocker.identified trigger',
+          );
         }
         break;
 
@@ -142,7 +192,7 @@ export class SuggestionRulesService {
    */
   describeMatchingRules(context: TriggerContext): string[] {
     const rules = this.evaluateRules(context);
-    return rules.map(rule => `${rule.name}: ${rule.description}`);
+    return rules.map((rule) => `${rule.name}: ${rule.description}`);
   }
 
   /**
@@ -161,9 +211,7 @@ export class SuggestionRulesService {
       '{{assigneeName}}': metadata.assigneeName ?? 'the assignee',
       '{{priority}}': metadata.priority ?? '',
       '{{count}}': String(
-        metadata.actionItems?.length ??
-        metadata.decisions?.length ??
-        0,
+        metadata.actionItems?.length ?? metadata.decisions?.length ?? 0,
       ),
       '{{channel}}': metadata.relevantChannels?.[0] ?? 'the team',
       '{{names}}': metadata.absentMentioned?.join(', ') ?? '',

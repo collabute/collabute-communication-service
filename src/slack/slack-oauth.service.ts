@@ -7,6 +7,9 @@ import {
   organizations,
   slackChannels,
   slackIdentities,
+  slackMessageBuffer,
+  slackMessageThreads,
+  slackSuggestions,
   slackWorkspaces,
 } from '../database';
 import type { SlackOAuthResponse } from './slack.types';
@@ -26,13 +29,15 @@ export class SlackOAuthService {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret =
       this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
-    // Allow explicit override via SLACK_REDIRECT_URI, otherwise construct from GATEWAY_URL
-    const explicitRedirectUri = this.configService.get<string>('SLACK_REDIRECT_URI');
+    // Allow explicit override via SLACK_REDIRECT_URI, otherwise construct from API_GATEWAY_URL
+    const explicitRedirectUri =
+      this.configService.get<string>('SLACK_REDIRECT_URI');
     if (explicitRedirectUri) {
       this.redirectUri = explicitRedirectUri;
     } else {
       const gatewayUrl =
-        this.configService.get<string>('GATEWAY_URL') ?? 'http://localhost:3000';
+        this.configService.get<string>('API_GATEWAY_URL') ??
+        'http://localhost:3000';
       this.redirectUri = `${gatewayUrl}/api/slack/oauth/callback`;
     }
   }
@@ -173,17 +178,27 @@ export class SlackOAuthService {
       throw new BadRequestException('No Slack workspace connected');
     }
 
-    // Delete all related identities first
+    // Delete all related data in order
+    await this.drizzle.db
+      .delete(slackMessageThreads)
+      .where(eq(slackMessageThreads.workspaceId, workspace.id));
+
+    await this.drizzle.db
+      .delete(slackMessageBuffer)
+      .where(eq(slackMessageBuffer.workspaceId, workspace.id));
+
+    await this.drizzle.db
+      .delete(slackSuggestions)
+      .where(eq(slackSuggestions.organizationId, organizationId));
+
     await this.drizzle.db
       .delete(slackIdentities)
       .where(eq(slackIdentities.workspaceId, workspace.id));
 
-    // Delete channels
     await this.drizzle.db
       .delete(slackChannels)
       .where(eq(slackChannels.workspaceId, workspace.id));
 
-    // Delete workspace
     await this.drizzle.db
       .delete(slackWorkspaces)
       .where(eq(slackWorkspaces.id, workspace.id));

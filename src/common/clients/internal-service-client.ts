@@ -80,7 +80,9 @@ export class InternalServiceClient {
         this.logger.error(
           `Internal call failed: ${response.status} ${errorBody}`,
         );
-        throw new Error(`Service call failed: ${response.status} - ${errorBody}`);
+        throw new Error(
+          `Service call failed: ${response.status} - ${errorBody}`,
+        );
       }
 
       return response.json() as Promise<T>;

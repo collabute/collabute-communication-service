@@ -233,15 +233,21 @@ export class SlackInternalController {
     @Body() body: ExtractDecisionsDto,
   ): Promise<DecisionExtractionResult> {
     if (!body.organizationId || typeof body.organizationId !== 'string') {
-      throw new BadRequestException('organizationId is required and must be a string');
+      throw new BadRequestException(
+        'organizationId is required and must be a string',
+      );
     }
 
     if (!body.channelId || typeof body.channelId !== 'string') {
-      throw new BadRequestException('channelId is required and must be a string');
+      throw new BadRequestException(
+        'channelId is required and must be a string',
+      );
     }
 
     if (!body.threadTs || typeof body.threadTs !== 'string') {
-      throw new BadRequestException('threadTs is required and must be a string');
+      throw new BadRequestException(
+        'threadTs is required and must be a string',
+      );
     }
 
     return this.decisionExtractor.extractFromThread(

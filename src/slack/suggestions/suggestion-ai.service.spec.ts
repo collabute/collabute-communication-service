@@ -3,14 +3,22 @@ import { ConfigService } from '@nestjs/config';
 import { SuggestionAIService } from './suggestion-ai.service';
 import { AiService } from '../../ai';
 import { SUGGESTION_RULES } from './suggestion-rules';
-import type { TriggerContext, Recipient, AIRefinementInput } from './suggestion.types';
+import type {
+  TriggerContext,
+  Recipient,
+  AIRefinementInput,
+} from './suggestion.types';
 
 describe('SuggestionAIService', () => {
   let service: SuggestionAIService;
   let mockAiService: jest.Mocked<AiService>;
 
-  const createMockConfigService = (config: Record<string, string | undefined>) => ({
-    get: jest.fn((key: string, defaultValue?: string) => config[key] ?? defaultValue),
+  const createMockConfigService = (
+    config: Record<string, string | undefined>,
+  ) => ({
+    get: jest.fn(
+      (key: string, defaultValue?: string) => config[key] ?? defaultValue,
+    ),
   });
 
   const createMockAiService = (available: boolean) => ({
@@ -20,7 +28,9 @@ describe('SuggestionAIService', () => {
 
   beforeEach(async () => {
     const mockConfig = createMockConfigService({});
-    mockAiService = createMockAiService(false) as unknown as unknown as jest.Mocked<AiService>;
+    mockAiService = createMockAiService(
+      false,
+    ) as unknown as unknown as jest.Mocked<AiService>;
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -56,8 +66,12 @@ describe('SuggestionAIService', () => {
   });
 
   describe('refineSuggestion (template fallback)', () => {
-    const meetingRule = SUGGESTION_RULES.find((r) => r.id === 'meeting-share-summary')!;
-    const taskRule = SUGGESTION_RULES.find((r) => r.id === 'task-notify-assignee')!;
+    const meetingRule = SUGGESTION_RULES.find(
+      (r) => r.id === 'meeting-share-summary',
+    )!;
+    const taskRule = SUGGESTION_RULES.find(
+      (r) => r.id === 'task-notify-assignee',
+    )!;
 
     const mockRecipients: Recipient[] = [
       { type: 'channel', id: 'channel-1', name: 'general', slackId: 'C123' },
@@ -81,7 +95,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: meetingRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: meetingRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.shouldSuggest).toBe(true);
@@ -111,7 +129,11 @@ describe('SuggestionAIService', () => {
         { type: 'user', id: 'user-456', name: 'Bob', slackId: 'U456' },
       ];
 
-      const input: AIRefinementInput = { rule: taskRule, context, recipients: userRecipients };
+      const input: AIRefinementInput = {
+        rule: taskRule,
+        context,
+        recipients: userRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.message).toContain('Fix critical login bug');
@@ -122,7 +144,9 @@ describe('SuggestionAIService', () => {
     });
 
     it('generates action items message', async () => {
-      const actionRule = SUGGESTION_RULES.find((r) => r.id === 'action-items-channel')!;
+      const actionRule = SUGGESTION_RULES.find(
+        (r) => r.id === 'action-items-channel',
+      )!;
       const context: TriggerContext = {
         trigger: 'action_items.extracted',
         organizationId: 'org-123',
@@ -140,7 +164,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: actionRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: actionRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.message).toContain('3 action items');
@@ -150,7 +178,9 @@ describe('SuggestionAIService', () => {
     });
 
     it('generates blocker alert message', async () => {
-      const blockerRule = SUGGESTION_RULES.find((r) => r.id === 'blocker-alert-manager')!;
+      const blockerRule = SUGGESTION_RULES.find(
+        (r) => r.id === 'blocker-alert-manager',
+      )!;
       const context: TriggerContext = {
         trigger: 'blocker.identified',
         organizationId: 'org-123',
@@ -168,7 +198,11 @@ describe('SuggestionAIService', () => {
         { type: 'user', id: 'manager-1', name: 'Manager', slackId: 'U001' },
       ];
 
-      const input: AIRefinementInput = { rule: blockerRule, context, recipients: managerRecipients };
+      const input: AIRefinementInput = {
+        rule: blockerRule,
+        context,
+        recipients: managerRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.message).toContain('Blocker Alert');
@@ -177,7 +211,9 @@ describe('SuggestionAIService', () => {
     });
 
     it('generates decisions announcement message', async () => {
-      const decisionRule = SUGGESTION_RULES.find((r) => r.id === 'meeting-announce-decisions')!;
+      const decisionRule = SUGGESTION_RULES.find(
+        (r) => r.id === 'meeting-announce-decisions',
+      )!;
       const context: TriggerContext = {
         trigger: 'meeting.ended',
         organizationId: 'org-123',
@@ -196,7 +232,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: decisionRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: decisionRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.message).toContain('Architecture Review');
@@ -219,7 +259,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: meetingRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: meetingRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.messageBlocks).toBeDefined();
@@ -237,10 +281,18 @@ describe('SuggestionAIService', () => {
         userId: 'user-123',
         contextType: 'meeting',
         contextId: 'meeting-123',
-        metadata: { meetingId: 'meeting-123', summary: 'Test', participants: [] },
+        metadata: {
+          meetingId: 'meeting-123',
+          summary: 'Test',
+          participants: [],
+        },
       };
 
-      const input: AIRefinementInput = { rule: meetingRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: meetingRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await service.refineSuggestion(input);
 
       expect(result.refinedRecipients).toEqual(mockRecipients);
@@ -276,31 +328,47 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const richInput: AIRefinementInput = { rule: meetingRule, context: richContext, recipients: mockRecipients };
-      const minimalInput: AIRefinementInput = { rule: meetingRule, context: minimalContext, recipients: mockRecipients };
+      const richInput: AIRefinementInput = {
+        rule: meetingRule,
+        context: richContext,
+        recipients: mockRecipients,
+      };
+      const minimalInput: AIRefinementInput = {
+        rule: meetingRule,
+        context: minimalContext,
+        recipients: mockRecipients,
+      };
 
       const richResult = await service.refineSuggestion(richInput);
       const minimalResult = await service.refineSuggestion(minimalInput);
 
-      expect(richResult.relevanceScore).toBeGreaterThan(minimalResult.relevanceScore);
+      expect(richResult.relevanceScore).toBeGreaterThan(
+        minimalResult.relevanceScore,
+      );
     });
   });
 
   describe('refineSuggestion (with AI)', () => {
-    const meetingRule = SUGGESTION_RULES.find((r) => r.id === 'meeting-share-summary')!;
+    const meetingRule = SUGGESTION_RULES.find(
+      (r) => r.id === 'meeting-share-summary',
+    )!;
     const mockRecipients: Recipient[] = [
       { type: 'channel', id: 'channel-1', name: 'general', slackId: 'C123' },
     ];
 
     it('uses AI when available and parses response', async () => {
       const mockConfig = createMockConfigService({});
-      const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockResolvedValue(JSON.stringify({
-        shouldSuggest: true,
-        relevanceScore: 0.9,
-        message: 'AI generated message for the meeting',
-        reasoning: 'Meeting had important decisions',
-      }));
+      const aiServiceAvailable = createMockAiService(
+        true,
+      ) as unknown as jest.Mocked<AiService>;
+      aiServiceAvailable.generateText.mockResolvedValue(
+        JSON.stringify({
+          shouldSuggest: true,
+          relevanceScore: 0.9,
+          message: 'AI generated message for the meeting',
+          reasoning: 'Meeting had important decisions',
+        }),
+      );
 
       const module = await Test.createTestingModule({
         providers: [
@@ -310,7 +378,8 @@ describe('SuggestionAIService', () => {
         ],
       }).compile();
 
-      const aiEnabledService = module.get<SuggestionAIService>(SuggestionAIService);
+      const aiEnabledService =
+        module.get<SuggestionAIService>(SuggestionAIService);
 
       const context: TriggerContext = {
         trigger: 'meeting.ended',
@@ -326,7 +395,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: meetingRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: meetingRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await aiEnabledService.refineSuggestion(input);
 
       expect(aiServiceAvailable.generateText).toHaveBeenCalled();
@@ -337,8 +410,12 @@ describe('SuggestionAIService', () => {
 
     it('falls back to template when AI response parsing fails', async () => {
       const mockConfig = createMockConfigService({});
-      const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockResolvedValue('Invalid JSON response');
+      const aiServiceAvailable = createMockAiService(
+        true,
+      ) as unknown as jest.Mocked<AiService>;
+      aiServiceAvailable.generateText.mockResolvedValue(
+        'Invalid JSON response',
+      );
 
       const module = await Test.createTestingModule({
         providers: [
@@ -348,7 +425,8 @@ describe('SuggestionAIService', () => {
         ],
       }).compile();
 
-      const aiEnabledService = module.get<SuggestionAIService>(SuggestionAIService);
+      const aiEnabledService =
+        module.get<SuggestionAIService>(SuggestionAIService);
 
       const context: TriggerContext = {
         trigger: 'meeting.ended',
@@ -364,7 +442,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: meetingRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: meetingRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await aiEnabledService.refineSuggestion(input);
 
       // Should fall back to template
@@ -374,8 +456,12 @@ describe('SuggestionAIService', () => {
 
     it('falls back to template when AI throws error', async () => {
       const mockConfig = createMockConfigService({});
-      const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockRejectedValue(new Error('AI service error'));
+      const aiServiceAvailable = createMockAiService(
+        true,
+      ) as unknown as jest.Mocked<AiService>;
+      aiServiceAvailable.generateText.mockRejectedValue(
+        new Error('AI service error'),
+      );
 
       const module = await Test.createTestingModule({
         providers: [
@@ -385,7 +471,8 @@ describe('SuggestionAIService', () => {
         ],
       }).compile();
 
-      const aiEnabledService = module.get<SuggestionAIService>(SuggestionAIService);
+      const aiEnabledService =
+        module.get<SuggestionAIService>(SuggestionAIService);
 
       const context: TriggerContext = {
         trigger: 'meeting.ended',
@@ -401,7 +488,11 @@ describe('SuggestionAIService', () => {
         },
       };
 
-      const input: AIRefinementInput = { rule: meetingRule, context, recipients: mockRecipients };
+      const input: AIRefinementInput = {
+        rule: meetingRule,
+        context,
+        recipients: mockRecipients,
+      };
       const result = await aiEnabledService.refineSuggestion(input);
 
       // Should fall back to template
