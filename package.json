@@ -1,6 +1,6 @@
 {
   "name": "collabute-communication-service",
-  "version": "2026.01.0",
+  "version": "2026.02.1",
   "description": "Collabute Communication Service - Handles Slack, notifications, and messaging",
   "author": "",
   "private": true,
