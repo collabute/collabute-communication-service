@@ -80,4 +80,8 @@ export class RedisService implements OnModuleDestroy {
       return null;
     }
   }
+
+  async publish(channel: string, message: string): Promise<void> {
+    await this.ensureClient().publish(channel, message);
+  }
 }

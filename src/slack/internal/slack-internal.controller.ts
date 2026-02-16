@@ -11,6 +11,17 @@ import {
 } from '@nestjs/common';
 import { InternalServiceGuard } from '../../common/guards';
 import { SlackInternalService } from './slack-internal.service';
+import {
+  SlackDecisionExtractorService,
+  type DecisionExtractionResult,
+} from '../../context-graph/slack-decision-extractor.service';
+
+interface ExtractDecisionsDto {
+  organizationId: string;
+  channelId: string;
+  threadTs: string;
+  reactingUserId: string;
+}
 
 /**
  * Internal API endpoints for Slack data access.
@@ -23,7 +34,19 @@ import { SlackInternalService } from './slack-internal.service';
 @Controller('internal/slack')
 @UseGuards(InternalServiceGuard)
 export class SlackInternalController {
-  constructor(private readonly slackInternal: SlackInternalService) {}
+  constructor(
+    private readonly slackInternal: SlackInternalService,
+    private readonly decisionExtractor: SlackDecisionExtractorService,
+  ) {}
+
+  /**
+   * GET /internal/slack/status
+   * Check if Slack is connected for the organization
+   */
+  @Get('status')
+  async getStatus(@Headers('x-organization-id') organizationId: string) {
+    return this.slackInternal.getConnectionStatus(organizationId);
+  }
 
   /**
    * GET /internal/slack/conversations
@@ -44,7 +67,11 @@ export class SlackInternalController {
       throw new BadRequestException('limit must be between 1 and 100');
     }
 
-    return this.slackInternal.getConversations(organizationId, channelId, limit);
+    return this.slackInternal.getConversations(
+      organizationId,
+      channelId,
+      limit,
+    );
   }
 
   /**
@@ -193,6 +220,39 @@ export class SlackInternalController {
       organizationId,
       body.channelId,
       body.text.trim(),
+      body.threadTs,
+    );
+  }
+
+  /**
+   * POST /internal/slack/extract-decisions
+   * Extract decisions from a Slack thread
+   */
+  @Post('extract-decisions')
+  async extractDecisions(
+    @Body() body: ExtractDecisionsDto,
+  ): Promise<DecisionExtractionResult> {
+    if (!body.organizationId || typeof body.organizationId !== 'string') {
+      throw new BadRequestException(
+        'organizationId is required and must be a string',
+      );
+    }
+
+    if (!body.channelId || typeof body.channelId !== 'string') {
+      throw new BadRequestException(
+        'channelId is required and must be a string',
+      );
+    }
+
+    if (!body.threadTs || typeof body.threadTs !== 'string') {
+      throw new BadRequestException(
+        'threadTs is required and must be a string',
+      );
+    }
+
+    return this.decisionExtractor.extractFromThread(
+      body.organizationId,
+      body.channelId,
       body.threadTs,
     );
   }

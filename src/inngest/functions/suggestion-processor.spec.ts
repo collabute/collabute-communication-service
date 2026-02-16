@@ -5,7 +5,11 @@ import {
   getRuleByIdStandalone,
 } from './suggestion-processor';
 import { SUGGESTION_RULES } from '../../slack/suggestions/suggestion-rules';
-import type { TriggerContext, SuggestionRule, Recipient } from '../../slack/suggestions/suggestion.types';
+import type {
+  TriggerContext,
+  SuggestionRule,
+  Recipient,
+} from '../../slack/suggestions/suggestion.types';
 
 describe('Suggestion Processor (Standalone)', () => {
   describe('evaluateRulesStandalone', () => {
@@ -140,7 +144,11 @@ describe('Suggestion Processor (Standalone)', () => {
         },
       };
 
-      const result = refineWithTemplateStandalone(mockRule, context, mockRecipients);
+      const result = refineWithTemplateStandalone(
+        mockRule,
+        context,
+        mockRecipients,
+      );
 
       expect(result.shouldSuggest).toBe(true);
       expect(result.message).toContain('Sprint Planning');
@@ -172,7 +180,11 @@ describe('Suggestion Processor (Standalone)', () => {
         { type: 'user', id: 'user-456', name: 'Bob', slackId: 'U456' },
       ];
 
-      const result = refineWithTemplateStandalone(taskRule, context, recipients);
+      const result = refineWithTemplateStandalone(
+        taskRule,
+        context,
+        recipients,
+      );
 
       expect(result.shouldSuggest).toBe(true);
       expect(result.message).toContain('Fix authentication bug');
@@ -201,7 +213,11 @@ describe('Suggestion Processor (Standalone)', () => {
         },
       };
 
-      const result = refineWithTemplateStandalone(actionRule, context, mockRecipients);
+      const result = refineWithTemplateStandalone(
+        actionRule,
+        context,
+        mockRecipients,
+      );
 
       expect(result.shouldSuggest).toBe(true);
       expect(result.message).toContain('3 action items');
@@ -225,7 +241,11 @@ describe('Suggestion Processor (Standalone)', () => {
         },
       };
 
-      const result = refineWithTemplateStandalone(mockRule, context, mockRecipients);
+      const result = refineWithTemplateStandalone(
+        mockRule,
+        context,
+        mockRecipients,
+      );
 
       expect(result.messageBlocks).toBeDefined();
       expect(result.messageBlocks?.length).toBeGreaterThan(0);
@@ -250,7 +270,11 @@ describe('Suggestion Processor (Standalone)', () => {
         },
       };
 
-      const result = refineWithTemplateStandalone(lowPriorityRule, context, mockRecipients);
+      const result = refineWithTemplateStandalone(
+        lowPriorityRule,
+        context,
+        mockRecipients,
+      );
 
       // With minimal metadata and low priority, score should be low
       // The threshold is 0.3, base is 0.5, so this should still suggest

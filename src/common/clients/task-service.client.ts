@@ -87,7 +87,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'tasks', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'tasks', tasks: [] };
     }
   }
@@ -109,7 +109,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'overdue_tasks', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'overdue_tasks', tasks: [] };
     }
   }
@@ -133,8 +133,7 @@ export class TaskServiceClient {
       );
       return { type: 'task_created', task: created };
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unknown error';
+      const message = error instanceof Error ? error.message : 'Unknown error';
       if (message.includes('not connected') || message.includes('401')) {
         return {
           type: 'task_created',
@@ -154,20 +153,20 @@ export class TaskServiceClient {
     meetingId?: string,
   ): Promise<{ type: string; suggestions: TaskSuggestion[] }> {
     try {
-      const response = await this.client.call<{ suggestions: TaskSuggestion[] }>(
-        this.baseUrl,
-        '/suggestions',
-        ctx,
-        {
-          query: {
-            organizationId: ctx.organizationId,
-            status: 'PENDING',
-            ...(meetingId && { meetingId }),
-          },
+      const response = await this.client.call<{
+        suggestions: TaskSuggestion[];
+      }>(this.baseUrl, '/suggestions', ctx, {
+        query: {
+          organizationId: ctx.organizationId,
+          status: 'PENDING',
+          ...(meetingId && { meetingId }),
         },
-      );
-      return { type: 'task_suggestions', suggestions: response.suggestions ?? [] };
-    } catch (error) {
+      });
+      return {
+        type: 'task_suggestions',
+        suggestions: response.suggestions ?? [],
+      };
+    } catch {
       return { type: 'task_suggestions', suggestions: [] };
     }
   }
@@ -189,7 +188,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'project_stats', stats: response };
-    } catch (error) {
+    } catch {
       return {
         type: 'project_stats',
         stats: null,
@@ -215,7 +214,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'recent_activity', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'recent_activity', tasks: [] };
     }
   }
@@ -247,7 +246,7 @@ export class TaskServiceClient {
         },
       );
       return { type: 'tasks', tasks: response.issues ?? [] };
-    } catch (error) {
+    } catch {
       return { type: 'tasks', tasks: [] };
     }
   }

@@ -76,6 +76,13 @@ export interface TriggerMetadata {
   blockerDescription?: string;
   blockedTaskId?: string;
   escalationPath?: string[];
+
+  // Org context (injected by memory system)
+  orgContext?: {
+    communicationPreferences?: Record<string, unknown>;
+    preferredChannels?: string[];
+    teamStructure?: Record<string, string>;
+  };
 }
 
 export interface ParticipantInfo {

@@ -12,6 +12,8 @@ describe('SuggestionController', () => {
   const mockUser: RequestUser = {
     id: 'user-123',
     organizationId: 'org-123',
+    role: 'member',
+    permissions: [],
   };
 
   const mockSuggestion: SlackSuggestion = {
@@ -80,7 +82,10 @@ describe('SuggestionController', () => {
     });
 
     it('throws BadRequestException when user has no organization', async () => {
-      const userWithoutOrg = { ...mockUser, organizationId: undefined } as unknown as RequestUser;
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
 
       await expect(
         controller.getSuggestions(userWithoutOrg, { limit: 10, offset: 0 }),
@@ -93,7 +98,11 @@ describe('SuggestionController', () => {
         total: 1,
       });
 
-      const query: SuggestionQueryInput = { limit: 10, offset: 0, status: 'pending' };
+      const query: SuggestionQueryInput = {
+        limit: 10,
+        offset: 0,
+        status: 'pending',
+      };
       await controller.getSuggestions(mockUser, query);
 
       expect(suggestionService.getSuggestions).toHaveBeenCalledWith(
@@ -106,7 +115,9 @@ describe('SuggestionController', () => {
 
   describe('getSuggestionsForContext', () => {
     it('returns suggestions for specific context', async () => {
-      suggestionService.getSuggestionsForContext.mockResolvedValue([mockSuggestion]);
+      suggestionService.getSuggestionsForContext.mockResolvedValue([
+        mockSuggestion,
+      ]);
 
       const result = await controller.getSuggestionsForContext(
         mockUser,
@@ -124,10 +135,17 @@ describe('SuggestionController', () => {
     });
 
     it('throws BadRequestException when user has no organization', async () => {
-      const userWithoutOrg = { ...mockUser, organizationId: undefined } as unknown as RequestUser;
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
 
       await expect(
-        controller.getSuggestionsForContext(userWithoutOrg, 'meeting', 'meeting-123'),
+        controller.getSuggestionsForContext(
+          userWithoutOrg,
+          'meeting',
+          'meeting-123',
+        ),
       ).rejects.toThrow(BadRequestException);
     });
   });
@@ -146,7 +164,10 @@ describe('SuggestionController', () => {
     });
 
     it('throws BadRequestException when user has no organization', async () => {
-      const userWithoutOrg = { ...mockUser, organizationId: undefined } as unknown as RequestUser;
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
 
       await expect(
         controller.getSuggestion(userWithoutOrg, 'suggestion-123'),
@@ -166,10 +187,17 @@ describe('SuggestionController', () => {
 
   describe('sendSuggestion', () => {
     it('sends suggestion and returns updated suggestion', async () => {
-      const sentSuggestion = { ...mockSuggestion, status: 'sent' as const, actedAt: new Date() };
+      const sentSuggestion = {
+        ...mockSuggestion,
+        status: 'sent' as const,
+        actedAt: new Date(),
+      };
       suggestionService.sendSuggestion.mockResolvedValue(sentSuggestion);
 
-      const result = await controller.sendSuggestion(mockUser, 'suggestion-123');
+      const result = await controller.sendSuggestion(
+        mockUser,
+        'suggestion-123',
+      );
 
       expect(result.status).toBe('sent');
       expect(result.actedAt).toBeDefined();
@@ -180,7 +208,10 @@ describe('SuggestionController', () => {
     });
 
     it('throws BadRequestException when user has no organization', async () => {
-      const userWithoutOrg = { ...mockUser, organizationId: undefined } as unknown as RequestUser;
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
 
       await expect(
         controller.sendSuggestion(userWithoutOrg, 'suggestion-123'),
@@ -190,10 +221,17 @@ describe('SuggestionController', () => {
 
   describe('skipSuggestion', () => {
     it('skips suggestion and returns updated suggestion', async () => {
-      const skippedSuggestion = { ...mockSuggestion, status: 'skipped' as const, actedAt: new Date() };
+      const skippedSuggestion = {
+        ...mockSuggestion,
+        status: 'skipped' as const,
+        actedAt: new Date(),
+      };
       suggestionService.skipSuggestion.mockResolvedValue(skippedSuggestion);
 
-      const result = await controller.skipSuggestion(mockUser, 'suggestion-123');
+      const result = await controller.skipSuggestion(
+        mockUser,
+        'suggestion-123',
+      );
 
       expect(result.status).toBe('skipped');
       expect(suggestionService.skipSuggestion).toHaveBeenCalledWith(
@@ -203,7 +241,10 @@ describe('SuggestionController', () => {
     });
 
     it('throws BadRequestException when user has no organization', async () => {
-      const userWithoutOrg = { ...mockUser, organizationId: undefined } as unknown as RequestUser;
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
 
       await expect(
         controller.skipSuggestion(userWithoutOrg, 'suggestion-123'),
@@ -255,10 +296,15 @@ describe('SuggestionController', () => {
     });
 
     it('throws BadRequestException when user has no organization', async () => {
-      const userWithoutOrg = { ...mockUser, organizationId: undefined } as unknown as RequestUser;
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
 
       await expect(
-        controller.editSuggestion(userWithoutOrg, 'suggestion-123', { message: 'test' }),
+        controller.editSuggestion(userWithoutOrg, 'suggestion-123', {
+          message: 'test',
+        }),
       ).rejects.toThrow(BadRequestException);
     });
   });

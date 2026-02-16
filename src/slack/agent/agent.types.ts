@@ -38,8 +38,12 @@ export const AssistantThreadContextChangedEventSchema = z.object({
   event_ts: z.string(),
 });
 
-export type AssistantThreadStartedEvent = z.infer<typeof AssistantThreadStartedEventSchema>;
-export type AssistantThreadContextChangedEvent = z.infer<typeof AssistantThreadContextChangedEventSchema>;
+export type AssistantThreadStartedEvent = z.infer<
+  typeof AssistantThreadStartedEventSchema
+>;
+export type AssistantThreadContextChangedEvent = z.infer<
+  typeof AssistantThreadContextChangedEventSchema
+>;
 
 // ============================================================================
 // Agent Intent Types
@@ -130,13 +134,22 @@ export interface SuggestedPrompt {
 export const DEFAULT_SUGGESTED_PROMPTS: SuggestedPrompt[] = [
   { title: 'Meeting summary', message: "What happened in today's meetings?" },
   { title: 'My tasks', message: 'What tasks are assigned to me?' },
-  { title: 'Action items', message: 'Show me action items from recent meetings' },
+  {
+    title: 'Action items',
+    message: 'Show me action items from recent meetings',
+  },
   { title: 'Help', message: 'What can you help me with?' },
 ];
 
-export const INTENT_FOLLOW_UP_PROMPTS: Record<AgentIntent['type'], SuggestedPrompt[]> = {
+export const INTENT_FOLLOW_UP_PROMPTS: Record<
+  AgentIntent['type'],
+  SuggestedPrompt[]
+> = {
   meeting_summary: [
-    { title: 'Action items', message: 'What are the action items from this meeting?' },
+    {
+      title: 'Action items',
+      message: 'What are the action items from this meeting?',
+    },
     { title: 'Share', message: 'Share this summary to a channel' },
     { title: 'Attendees', message: 'Who attended this meeting?' },
   ],

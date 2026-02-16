@@ -69,11 +69,13 @@ assistant:write
 ### Redirect URLs
 
 Add your OAuth redirect URL (this is your **gateway** URL, not the communication service directly):
+
 ```
 https://api.collabute.com/api/slack/oauth/callback
 ```
 
 For local development (gateway runs on port 3000):
+
 ```
 http://localhost:3000/api/slack/oauth/callback
 ```
@@ -87,9 +89,11 @@ Navigate to **Event Subscriptions** in the sidebar.
 1. Toggle **Enable Events** to ON
 
 2. Set **Request URL**:
+
    ```
    https://your-domain.com/api/slack/events
    ```
+
    Slack will send a challenge request - your server must respond correctly.
 
 3. Under **Subscribe to bot events**, add:
@@ -126,6 +130,7 @@ Navigate to **Slash Commands** in the sidebar.
 Click **Create New Command** for each:
 
 ### /collabute
+
 ```
 Command:         /collabute
 Request URL:     https://your-domain.com/api/slack/commands
@@ -142,6 +147,7 @@ Navigate to **Interactivity & Shortcuts** in the sidebar.
 1. Toggle **Interactivity** to ON
 
 2. Set **Request URL**:
+
    ```
    https://your-domain.com/api/slack/interactive
    ```
@@ -149,6 +155,7 @@ Navigate to **Interactivity & Shortcuts** in the sidebar.
 3. Under **Shortcuts**, click **Create New Shortcut**:
 
 ### Create Task (Message Shortcut)
+
 ```
 Name:           Create Task
 Short Description: Create a task from this message
@@ -203,6 +210,7 @@ Navigate to **Install App** in the sidebar.
 Navigate to **Basic Information** in the sidebar.
 
 Copy these values:
+
 - **Client ID**
 - **Client Secret**
 - **Signing Secret**
@@ -220,11 +228,11 @@ SLACK_CLIENT_SECRET=your-client-secret
 SLACK_SIGNING_SECRET=your-signing-secret
 
 # Gateway URL (used for OAuth redirect - all traffic goes through gateway)
-# The OAuth redirect URI is constructed as: {GATEWAY_URL}/api/slack/oauth/callback
-GATEWAY_URL=https://api.collabute.com
+# The OAuth redirect URI is constructed as: {API_GATEWAY_URL}/api/slack/oauth/callback
+API_GATEWAY_URL=https://api.collabute.com
 
 # For local development:
-# GATEWAY_URL=http://localhost:3000
+# API_GATEWAY_URL=http://localhost:3000
 
 # Optional: Default bot token for testing (not recommended for production)
 # SLACK_BOT_TOKEN=xoxb-your-bot-token
@@ -237,6 +245,7 @@ GATEWAY_URL=https://api.collabute.com
 Test that your endpoints are responding:
 
 ### Health Check
+
 ```bash
 curl https://your-domain.com/api/slack/events \
   -X POST \
@@ -247,6 +256,7 @@ curl https://your-domain.com/api/slack/events \
 ```
 
 ### Signature Verification
+
 Your server should verify the `x-slack-signature` header on all requests.
 
 ---
@@ -254,6 +264,7 @@ Your server should verify the `x-slack-signature` header on all requests.
 ## Step 12: Connect Workspace via OAuth
 
 1. Navigate to your app's OAuth connect URL:
+
    ```
    https://your-domain.com/api/slack/oauth/connect?organizationId=YOUR_ORG_ID
    ```
@@ -272,35 +283,41 @@ Your server should verify the `x-slack-signature` header on all requests.
 
 ## Endpoint Reference
 
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/api/slack/oauth/connect` | GET | Initiate OAuth flow |
-| `/api/slack/oauth/callback` | GET | OAuth callback |
-| `/api/slack/events` | POST | Receive Slack events |
-| `/api/slack/commands` | POST | Handle slash commands |
-| `/api/slack/interactive` | POST | Handle interactive components |
-| `/api/slack/status` | GET | Check connection status |
+| Endpoint                    | Method | Purpose                       |
+| --------------------------- | ------ | ----------------------------- |
+| `/api/slack/oauth/connect`  | GET    | Initiate OAuth flow           |
+| `/api/slack/oauth/callback` | GET    | OAuth callback                |
+| `/api/slack/events`         | POST   | Receive Slack events          |
+| `/api/slack/commands`       | POST   | Handle slash commands         |
+| `/api/slack/interactive`    | POST   | Handle interactive components |
+| `/api/slack/status`         | GET    | Check connection status       |
 
 ---
 
 ## Testing the Integration
 
 ### 1. Test Slash Command
+
 In Slack, type:
+
 ```
 /collabute help
 ```
+
 Should show available commands.
 
 ### 2. Test Reaction
+
 React to any message with an emoji. Check your server logs for the `reaction_added` event.
 
 ### 3. Test AI Agent (Phase 7)
+
 1. Click on "Collabute" in Agents & AI Apps section
 2. Type "Hello"
 3. Should receive a greeting response with suggested prompts
 
 ### 4. Test Message Shortcut
+
 1. Hover over any message
 2. Click the three dots (...)
 3. Select "Create Task"
@@ -311,26 +328,31 @@ React to any message with an emoji. Check your server logs for the `reaction_add
 ## Troubleshooting
 
 ### "url_verification" failing
+
 - Ensure your server responds with the `challenge` value
 - Check that the endpoint is publicly accessible
 - Verify no authentication is required for this endpoint
 
 ### Signature verification failing
+
 - Ensure `SLACK_SIGNING_SECRET` is correct
 - Check that raw request body is used for verification (not parsed JSON)
 - Verify timestamp is within 5 minutes
 
 ### OAuth flow failing
+
 - Verify `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`
 - Check redirect URI matches exactly (including trailing slash)
 - Ensure all required scopes are added
 
 ### AI Agent not appearing
+
 - Verify "Agents & Assistants" is enabled in App Home
 - Check `assistant:write` scope is added
 - Ensure `assistant_thread_started` event is subscribed
 
 ### Events not received
+
 - Verify Event Subscriptions URL is correct
 - Check that bot events are subscribed
 - Look for errors in Slack's Event Subscriptions page
@@ -345,7 +367,7 @@ You can also configure your app using a manifest. Go to **App Manifest** and pas
 display_information:
   name: Collabute
   description: Meeting and task management assistant
-  background_color: "#4A154B"
+  background_color: '#4A154B'
 
 features:
   bot_user:
@@ -360,7 +382,7 @@ features:
     - command: /collabute
       url: https://your-domain.com/api/slack/commands
       description: Collabute commands
-      usage_hint: "[tasks|task|standup|help]"
+      usage_hint: '[tasks|task|standup|help]'
       should_escape: false
 
 oauth_config:
@@ -426,6 +448,7 @@ After setup is complete:
 ## Support
 
 For issues:
+
 - Check server logs for detailed error messages
 - Review Slack's [API documentation](https://api.slack.com/docs)
 - Check the [Slack Apps Event Subscriptions](https://api.slack.com/apps) page for delivery failures

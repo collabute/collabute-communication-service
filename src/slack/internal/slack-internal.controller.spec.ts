@@ -226,12 +226,7 @@ describe('SlackInternalController', () => {
 
     it('throws BadRequestException when query is whitespace only', async () => {
       await expect(
-        controller.searchMessages(
-          organizationId,
-          '   ',
-          undefined,
-          undefined,
-        ),
+        controller.searchMessages(organizationId, '   ', undefined, undefined),
       ).rejects.toThrow('query is required');
     });
 

@@ -7,7 +7,10 @@
 
 import { eq, and } from 'drizzle-orm';
 import { getDb, schema } from '../db';
-import { evaluateRules, getRuleById } from '../../slack/suggestions/suggestion-rules';
+import {
+  evaluateRules,
+  getRuleById,
+} from '../../slack/suggestions/suggestion-rules';
 import type {
   TriggerContext,
   SuggestionRule,
@@ -18,7 +21,8 @@ import type {
   ParticipantInfo,
 } from '../../slack/suggestions/suggestion.types';
 
-const { slackIdentities, slackWorkspaces, slackChannels, slackSuggestions } = schema;
+const { slackIdentities, slackWorkspaces, slackChannels, slackSuggestions } =
+  schema;
 const SUGGESTION_EXPIRY_HOURS = 24;
 
 // ============================================================================
@@ -29,7 +33,9 @@ const SUGGESTION_EXPIRY_HOURS = 24;
  * Evaluate which rules apply to a given context
  * Pure function - no DI required
  */
-export function evaluateRulesStandalone(context: TriggerContext): SuggestionRule[] {
+export function evaluateRulesStandalone(
+  context: TriggerContext,
+): SuggestionRule[] {
   return evaluateRules(context);
 }
 
@@ -37,16 +43,19 @@ export function evaluateRulesStandalone(context: TriggerContext): SuggestionRule
  * Get a specific rule by ID
  * Pure function - no DI required
  */
-export function getRuleByIdStandalone(ruleId: string): SuggestionRule | undefined {
+export function getRuleByIdStandalone(
+  ruleId: string,
+): SuggestionRule | undefined {
   return getRuleById(ruleId);
 }
 
 /**
  * Validate context has required fields
  */
-export function validateContextStandalone(
-  context: TriggerContext,
-): { valid: boolean; errors: string[] } {
+export function validateContextStandalone(context: TriggerContext): {
+  valid: boolean;
+  errors: string[];
+} {
   const errors: string[] = [];
 
   if (!context.organizationId) errors.push('organizationId is required');
@@ -61,8 +70,10 @@ export function validateContextStandalone(
       break;
     case 'task.created':
     case 'task.assigned':
-      if (!context.metadata.taskId) errors.push('taskId required for task triggers');
-      if (!context.metadata.taskTitle) errors.push('taskTitle required for task triggers');
+      if (!context.metadata.taskId)
+        errors.push('taskId required for task triggers');
+      if (!context.metadata.taskTitle)
+        errors.push('taskTitle required for task triggers');
       break;
     case 'action_items.extracted':
       if (!context.metadata.actionItems?.length) {
@@ -71,7 +82,9 @@ export function validateContextStandalone(
       break;
     case 'blocker.identified':
       if (!context.metadata.blockerDescription) {
-        errors.push('blockerDescription required for blocker.identified trigger');
+        errors.push(
+          'blockerDescription required for blocker.identified trigger',
+        );
       }
       break;
     case 'chat.response':
@@ -175,28 +188,40 @@ export async function resolveRecipientsStandalone(
   }
 }
 
-async function resolveAssigneeStandalone(context: TriggerContext): Promise<Recipient[]> {
+async function resolveAssigneeStandalone(
+  context: TriggerContext,
+): Promise<Recipient[]> {
   const { assigneeId, assigneeName } = context.metadata;
   if (!assigneeId) return [];
 
-  const slackUser = await getUserSlackIdentity(assigneeId, context.organizationId);
+  const slackUser = await getUserSlackIdentity(
+    assigneeId,
+    context.organizationId,
+  );
 
-  return [{
-    type: 'user',
-    id: assigneeId,
-    name: assigneeName ?? slackUser?.slackUsername ?? 'Assignee',
-    slackId: slackUser?.slackUserId,
-  }];
+  return [
+    {
+      type: 'user',
+      id: assigneeId,
+      name: assigneeName ?? slackUser?.slackUsername ?? 'Assignee',
+      slackId: slackUser?.slackUserId,
+    },
+  ];
 }
 
-async function resolveParticipantsStandalone(context: TriggerContext): Promise<Recipient[]> {
+async function resolveParticipantsStandalone(
+  context: TriggerContext,
+): Promise<Recipient[]> {
   const { participants } = context.metadata;
   if (!participants?.length) return [];
 
   const recipients: Recipient[] = [];
   for (const participant of participants) {
     if (!participant.wasPresent) continue;
-    const slackUser = await getUserSlackIdentity(participant.userId, context.organizationId);
+    const slackUser = await getUserSlackIdentity(
+      participant.userId,
+      context.organizationId,
+    );
     recipients.push({
       type: 'user',
       id: participant.userId,
@@ -207,17 +232,23 @@ async function resolveParticipantsStandalone(context: TriggerContext): Promise<R
   return recipients;
 }
 
-async function resolveMentionedStandalone(context: TriggerContext): Promise<Recipient[]> {
+async function resolveMentionedStandalone(
+  context: TriggerContext,
+): Promise<Recipient[]> {
   const { participants, absentMentioned } = context.metadata;
   if (!absentMentioned?.length) return [];
 
-  const absentParticipants = participants?.filter(
-    (p: ParticipantInfo) => !p.wasPresent && absentMentioned.includes(p.name),
-  ) ?? [];
+  const absentParticipants =
+    participants?.filter(
+      (p: ParticipantInfo) => !p.wasPresent && absentMentioned.includes(p.name),
+    ) ?? [];
 
   const recipients: Recipient[] = [];
   for (const participant of absentParticipants) {
-    const slackUser = await getUserSlackIdentity(participant.userId, context.organizationId);
+    const slackUser = await getUserSlackIdentity(
+      participant.userId,
+      context.organizationId,
+    );
     recipients.push({
       type: 'user',
       id: participant.userId,
@@ -233,50 +264,64 @@ async function resolveChannelStandalone(
   fallbackChannel?: string,
 ): Promise<Recipient[]> {
   const { relevantChannels } = context.metadata;
-  const preferredChannel = relevantChannels?.[0] ?? fallbackChannel ?? 'general';
+  const preferredChannel =
+    relevantChannels?.[0] ?? fallbackChannel ?? 'general';
 
   const channel = await findChannel(preferredChannel, context.organizationId);
   if (channel) {
-    return [{
-      type: 'channel',
-      id: channel.id,
-      name: channel.channelName,
-      slackId: channel.channelId,
-    }];
+    return [
+      {
+        type: 'channel',
+        id: channel.id,
+        name: channel.channelName,
+        slackId: channel.channelId,
+      },
+    ];
   }
 
   // Try fallback if different
   if (fallbackChannel && fallbackChannel !== preferredChannel) {
     const fallback = await findChannel(fallbackChannel, context.organizationId);
     if (fallback) {
-      return [{
-        type: 'channel',
-        id: fallback.id,
-        name: fallback.channelName,
-        slackId: fallback.channelId,
-      }];
+      return [
+        {
+          type: 'channel',
+          id: fallback.id,
+          name: fallback.channelName,
+          slackId: fallback.channelId,
+        },
+      ];
     }
   }
 
-  return [{
-    type: 'channel',
-    id: preferredChannel,
-    name: preferredChannel,
-  }];
+  return [
+    {
+      type: 'channel',
+      id: preferredChannel,
+      name: preferredChannel,
+    },
+  ];
 }
 
-async function resolveManagerStandalone(context: TriggerContext): Promise<Recipient[]> {
+async function resolveManagerStandalone(
+  context: TriggerContext,
+): Promise<Recipient[]> {
   const { escalationPath } = context.metadata;
 
   if (escalationPath?.length) {
     const managerId = escalationPath[0];
-    const slackUser = await getUserSlackIdentity(managerId, context.organizationId);
-    return [{
-      type: 'user',
-      id: managerId,
-      name: slackUser?.slackUsername ?? 'Manager',
-      slackId: slackUser?.slackUserId,
-    }];
+    const slackUser = await getUserSlackIdentity(
+      managerId,
+      context.organizationId,
+    );
+    return [
+      {
+        type: 'user',
+        id: managerId,
+        name: slackUser?.slackUsername ?? 'Manager',
+        slackId: slackUser?.slackUserId,
+      },
+    ];
   }
 
   return [];
@@ -289,7 +334,10 @@ async function resolveManagerStandalone(context: TriggerContext): Promise<Recipi
 /**
  * Generate message using template (no LLM)
  */
-function generateTemplateMessage(rule: SuggestionRule, context: TriggerContext): string {
+function generateTemplateMessage(
+  rule: SuggestionRule,
+  context: TriggerContext,
+): string {
   const { metadata } = context;
 
   switch (rule.id) {
@@ -297,7 +345,8 @@ function generateTemplateMessage(rule: SuggestionRule, context: TriggerContext):
       const title = metadata.meetingTitle ?? 'Meeting';
       const participantCount = metadata.participants?.length ?? 0;
       const summary = metadata.summary ?? '';
-      const preview = summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
+      const preview =
+        summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
       return `📋 *${title}* just wrapped up with ${participantCount} participants.\n\n${preview}`;
     }
 
@@ -310,8 +359,12 @@ function generateTemplateMessage(rule: SuggestionRule, context: TriggerContext):
       const decisions = metadata.decisions ?? [];
       const title = metadata.meetingTitle ?? 'Meeting';
       if (decisions.length === 0) return `Decisions from *${title}*`;
-      const decisionList = decisions.slice(0, 3).map((d: string, i: number) => `${i + 1}. ${d}`).join('\n');
-      const moreText = decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
+      const decisionList = decisions
+        .slice(0, 3)
+        .map((d: string, i: number) => `${i + 1}. ${d}`)
+        .join('\n');
+      const moreText =
+        decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
       return `📢 *Decisions from ${title}*\n\n${decisionList}${moreText}`;
     }
 
@@ -340,17 +393,22 @@ function generateTemplateMessage(rule: SuggestionRule, context: TriggerContext):
       const items = metadata.actionItems ?? [];
       const title = metadata.meetingTitle ?? 'Meeting';
       if (items.length === 0) return `Action items from *${title}*`;
-      const itemList = items.slice(0, 5).map((item: { title: string; assigneeName?: string }) => {
-        const assignee = item.assigneeName ? ` → ${item.assigneeName}` : '';
-        return `• ${item.title}${assignee}`;
-      }).join('\n');
+      const itemList = items
+        .slice(0, 5)
+        .map((item: { title: string; assigneeName?: string }) => {
+          const assignee = item.assigneeName ? ` → ${item.assigneeName}` : '';
+          return `• ${item.title}${assignee}`;
+        })
+        .join('\n');
       return `📝 *${items.length} action items from ${title}*\n\n${itemList}`;
     }
 
     case 'action-items-assignees': {
       const items = metadata.actionItems ?? [];
       const title = metadata.meetingTitle ?? 'the meeting';
-      const assignedItem = items.find((i: { assigneeId?: string }) => i.assigneeId);
+      const assignedItem = items.find(
+        (i: { assigneeId?: string }) => i.assigneeId,
+      );
       const itemTitle = assignedItem?.title ?? 'an action item';
       return `📝 From *${title}*: You've got an action item - "${itemTitle}"`;
     }
@@ -366,7 +424,8 @@ function generateTemplateMessage(rule: SuggestionRule, context: TriggerContext):
     case 'chat-share-answer': {
       const question = metadata.question ?? '';
       const answer = metadata.answer ?? '';
-      const preview = answer.length > 200 ? `${answer.slice(0, 200)}...` : answer;
+      const preview =
+        answer.length > 200 ? `${answer.slice(0, 200)}...` : answer;
       if (question) return `💡 *Q:* ${question}\n\n*A:* ${preview}`;
       return preview;
     }
@@ -379,11 +438,16 @@ function generateTemplateMessage(rule: SuggestionRule, context: TriggerContext):
 /**
  * Generate Slack Block Kit blocks
  */
-function generateBlocks(message: string, context: TriggerContext): SlackBlock[] {
-  const blocks: SlackBlock[] = [{
-    type: 'section',
-    text: { type: 'mrkdwn', text: message },
-  }];
+function generateBlocks(
+  message: string,
+  context: TriggerContext,
+): SlackBlock[] {
+  const blocks: SlackBlock[] = [
+    {
+      type: 'section',
+      text: { type: 'mrkdwn', text: message },
+    },
+  ];
 
   const contextElements = buildContextElements(context);
   if (contextElements.length > 0) {
@@ -393,16 +457,26 @@ function generateBlocks(message: string, context: TriggerContext): SlackBlock[] 
   return blocks;
 }
 
-function buildContextElements(context: TriggerContext): Array<{ type: string; text: string }> {
+function buildContextElements(
+  context: TriggerContext,
+): Array<{ type: string; text: string }> {
   const elements: Array<{ type: string; text: string }> = [];
   const { metadata } = context;
 
   if (metadata.meetingTitle) {
-    elements.push({ type: 'mrkdwn', text: `📅 *Meeting:* ${metadata.meetingTitle}` });
+    elements.push({
+      type: 'mrkdwn',
+      text: `📅 *Meeting:* ${metadata.meetingTitle}`,
+    });
   }
 
   if (metadata.priority) {
-    const emoji = metadata.priority === 'URGENT' ? '🔴' : metadata.priority === 'HIGH' ? '🟠' : '🟢';
+    const emoji =
+      metadata.priority === 'URGENT'
+        ? '🔴'
+        : metadata.priority === 'HIGH'
+          ? '🟠'
+          : '🟢';
     elements.push({ type: 'mrkdwn', text: `${emoji} ${metadata.priority}` });
   }
 
@@ -412,12 +486,20 @@ function buildContextElements(context: TriggerContext): Array<{ type: string; te
 /**
  * Calculate relevance score (0-1)
  */
-function calculateRelevance(rule: SuggestionRule, context: TriggerContext): number {
+function calculateRelevance(
+  rule: SuggestionRule,
+  context: TriggerContext,
+): number {
   let score = 0.5;
   score += rule.priority / 200;
 
   const { metadata } = context;
-  if (metadata.summary && typeof metadata.summary === 'string' && metadata.summary.length > 100) score += 0.1;
+  if (
+    metadata.summary &&
+    typeof metadata.summary === 'string' &&
+    metadata.summary.length > 100
+  )
+    score += 0.1;
   if (metadata.decisions?.length) score += 0.1;
   if (metadata.actionItems?.length) score += 0.1;
   if (metadata.priority === 'URGENT') score += 0.15;
@@ -474,7 +556,14 @@ export interface CreateSuggestionInput {
  */
 export async function createSuggestionStandalone(
   data: CreateSuggestionInput,
-): Promise<{ id: string; organizationId: string; userId: string; contextType: string; contextId: string; message: string }> {
+): Promise<{
+  id: string;
+  organizationId: string;
+  userId: string;
+  contextType: string;
+  contextId: string;
+  message: string;
+}> {
   const expiresAt = new Date();
   expiresAt.setHours(expiresAt.getHours() + SUGGESTION_EXPIRY_HOURS);
 
@@ -537,7 +626,10 @@ export async function processRuleStandalone(
   context: TriggerContext,
 ): Promise<ProcessRuleResult> {
   try {
-    const recipients = await resolveRecipientsStandalone(rule.recipientHint, context);
+    const recipients = await resolveRecipientsStandalone(
+      rule.recipientHint,
+      context,
+    );
     if (recipients.length === 0) {
       return { ruleId: rule.id, success: true };
     }
@@ -571,7 +663,8 @@ export async function processRuleStandalone(
 
     return { ruleId: rule.id, success: true, suggestion };
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
     return { ruleId: rule.id, success: false, error: errorMessage };
   }
 }

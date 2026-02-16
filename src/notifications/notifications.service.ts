@@ -11,7 +11,6 @@ import {
   meetings,
   slackIdentities,
   slackMessageThreads,
-  slackWorkspaces,
   taskNotifications,
   tasks,
   users,

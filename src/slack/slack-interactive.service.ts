@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { eq, and } from 'drizzle-orm';
 import {
   DrizzleService,
-  slackWorkspaces,
   slackIdentities,
   tasks,
   slackMessageThreads,
@@ -61,7 +60,9 @@ export class SlackInteractiveService {
         return;
 
       default:
-        this.logger.warn(`Unknown interaction type: ${(payload as { type: string }).type}`);
+        this.logger.warn(
+          `Unknown interaction type: ${(payload as { type: string }).type}`,
+        );
     }
   }
 
@@ -162,11 +163,32 @@ export class SlackInteractiveService {
     const values = view.state.values;
 
     // Extract form values
-    const title = this.extractInputValue(values, SLACK_BLOCK_IDS.TASK_TITLE, SLACK_ACTION_IDS.TASK_TITLE_INPUT);
-    const description = this.extractInputValue(values, SLACK_BLOCK_IDS.TASK_DESCRIPTION, SLACK_ACTION_IDS.TASK_DESCRIPTION_INPUT);
-    const assigneeId = this.extractSelectValue(values, SLACK_BLOCK_IDS.TASK_ASSIGNEE, SLACK_ACTION_IDS.TASK_ASSIGNEE_SELECT);
-    const priority = this.extractSelectValue(values, SLACK_BLOCK_IDS.TASK_PRIORITY, SLACK_ACTION_IDS.TASK_PRIORITY_SELECT) ?? 'MEDIUM';
-    const dueDate = this.extractDateValue(values, SLACK_BLOCK_IDS.TASK_DUE_DATE, SLACK_ACTION_IDS.TASK_DUE_DATE_PICKER);
+    const title = this.extractInputValue(
+      values,
+      SLACK_BLOCK_IDS.TASK_TITLE,
+      SLACK_ACTION_IDS.TASK_TITLE_INPUT,
+    );
+    const description = this.extractInputValue(
+      values,
+      SLACK_BLOCK_IDS.TASK_DESCRIPTION,
+      SLACK_ACTION_IDS.TASK_DESCRIPTION_INPUT,
+    );
+    const assigneeId = this.extractSelectValue(
+      values,
+      SLACK_BLOCK_IDS.TASK_ASSIGNEE,
+      SLACK_ACTION_IDS.TASK_ASSIGNEE_SELECT,
+    );
+    const priority =
+      this.extractSelectValue(
+        values,
+        SLACK_BLOCK_IDS.TASK_PRIORITY,
+        SLACK_ACTION_IDS.TASK_PRIORITY_SELECT,
+      ) ?? 'MEDIUM';
+    const dueDate = this.extractDateValue(
+      values,
+      SLACK_BLOCK_IDS.TASK_DUE_DATE,
+      SLACK_ACTION_IDS.TASK_DUE_DATE_PICKER,
+    );
 
     // Validate required fields
     if (!title || title.trim().length === 0) {
@@ -308,7 +330,9 @@ export class SlackInteractiveService {
     const block = values[blockId];
     if (!block) return null;
 
-    const action = block[actionId] as { selected_option?: { value: string } } | undefined;
+    const action = block[actionId] as
+      | { selected_option?: { value: string } }
+      | undefined;
     return action?.selected_option?.value ?? null;
   }
 
