@@ -25,6 +25,33 @@ export class PosthogAnalyticsService implements OnModuleDestroy {
     this.client = new PostHog(apiKey, { host });
   }
 
+  private extractUserEmail(properties?: Record<string, unknown>): string | undefined {
+    const candidate =
+      (typeof properties?.userEmail === 'string' && properties.userEmail) ||
+      (typeof properties?.email === 'string' && properties.email) ||
+      undefined;
+    if (!candidate) return undefined;
+    const email = candidate.trim().toLowerCase();
+    if (!email || email === 'unknown@example.com') return undefined;
+    return email;
+  }
+
+  private identifyDistinctId(
+    distinctId: string | undefined,
+    properties?: Record<string, unknown>,
+  ): void {
+    if (!this.client || !distinctId) return;
+    const email = this.extractUserEmail(properties);
+    if (!email) return;
+    this.client.identify({
+      distinctId,
+      properties: {
+        email,
+        userEmail: email,
+      },
+    });
+  }
+
   capture(input: {
     event: string;
     distinctId?: string;
@@ -33,15 +60,27 @@ export class PosthogAnalyticsService implements OnModuleDestroy {
     properties?: Record<string, unknown>;
   }): void {
     if (!this.client) return;
+    const distinctId = input.distinctId || 'system';
+    const mergedProperties = {
+      traceId: input.traceId,
+      ...input.properties,
+    };
+    this.identifyDistinctId(distinctId, mergedProperties);
+    const email = this.extractUserEmail(mergedProperties);
 
     this.client.capture({
       event: input.event,
-      distinctId: input.distinctId || 'system',
+      distinctId,
       groups: input.groups,
-      properties: {
-        traceId: input.traceId,
-        ...input.properties,
-      },
+      properties: email
+        ? {
+            ...mergedProperties,
+            $set: {
+              email,
+              userEmail: email,
+            },
+          }
+        : mergedProperties,
     });
   }
 
