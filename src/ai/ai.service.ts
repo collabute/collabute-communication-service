@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateText, streamText, createGateway, stepCountIs } from 'ai';
+import { withTracing } from '@posthog/ai';
+import { PostHog } from 'posthog-node';
 import { z } from 'zod';
 
 export interface ChatMessage {
@@ -12,6 +14,15 @@ export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
   temperature?: number;
+  analytics?: LlmAnalyticsContext;
+}
+
+export interface LlmAnalyticsContext {
+  distinctId?: string;
+  traceId?: string;
+  properties?: Record<string, unknown>;
+  groups?: Record<string, string>;
+  privacyMode?: boolean;
 }
 
 export interface ToolDefinition {
@@ -51,9 +62,18 @@ export interface StreamEvent {
 export class AiService {
   private readonly logger = new Logger(AiService.name);
   private readonly gateway: ReturnType<typeof createGateway> | null;
+  private readonly posthogClient: PostHog | null;
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('AI_GATEWAY_API_KEY', '');
+    const posthogApiKey = this.configService.get<string>(
+      'POSTHOG_PROJECT_API_KEY',
+      '',
+    );
+    const posthogHost = this.configService.get<string>(
+      'POSTHOG_HOST',
+      'https://us.i.posthog.com',
+    );
 
     if (!apiKey) {
       this.logger.warn(
@@ -64,6 +84,37 @@ export class AiService {
       this.gateway = createGateway({ apiKey });
       this.logger.log('AI Gateway configured');
     }
+
+    this.posthogClient = posthogApiKey
+      ? new PostHog(posthogApiKey, { host: posthogHost })
+      : null;
+  }
+
+  private withPosthogTracing<TModel>(
+    model: TModel,
+    analytics?: LlmAnalyticsContext,
+  ): TModel {
+    if (!this.posthogClient) return model;
+    return withTracing(model as Parameters<typeof withTracing>[0], this.posthogClient, {
+      posthogDistinctId: analytics?.distinctId,
+      posthogTraceId: analytics?.traceId,
+      posthogProperties: analytics?.properties,
+      posthogGroups: analytics?.groups,
+      posthogPrivacyMode: analytics?.privacyMode ?? true,
+    }) as unknown as TModel;
+  }
+
+  getLanguageModel(
+    modelId: string,
+    analytics?: LlmAnalyticsContext,
+  ): ReturnType<ReturnType<typeof createGateway>['languageModel']> {
+    if (!this.gateway) {
+      throw new Error('AI Gateway not configured');
+    }
+    return this.withPosthogTracing(
+      this.gateway.languageModel(modelId),
+      analytics,
+    );
   }
 
   isAvailable(): boolean {
@@ -85,7 +136,7 @@ export class AiService {
 
     this.logger.debug(`Generating text: model=${request.model}`);
 
-    const model = this.gateway.languageModel(request.model);
+    const model = this.getLanguageModel(request.model, request.analytics);
 
     const { text } = await generateText({
       model,
@@ -112,7 +163,7 @@ export class AiService {
       `Streaming with tools: model=${request.model}, tools=${Object.keys(request.tools).join(', ')}`,
     );
 
-    const model = this.gateway.languageModel(request.model);
+    const model = this.getLanguageModel(request.model, request.analytics);
 
     // Build tools object for streamText
     const aiTools: Record<
