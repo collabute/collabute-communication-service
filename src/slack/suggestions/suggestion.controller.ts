@@ -14,8 +14,10 @@ import { SuggestionService } from './suggestion.service';
 import {
   SuggestionQuerySchema,
   UpdateSuggestionSchema,
+  SnoozeSuggestionSchema,
   type SuggestionQueryInput,
   type UpdateSuggestionInput,
+  type SnoozeSuggestionInput,
   type SlackSuggestion,
   type ContextType,
 } from './suggestion.types';
@@ -156,6 +158,27 @@ export class SuggestionController {
     const validated = UpdateSuggestionSchema.parse(input);
     this.logger.log(`Editing suggestion ${suggestionId}`);
     return this.suggestionService.editSuggestion(
+      suggestionId,
+      user.organizationId,
+      validated,
+    );
+  }
+
+  /**
+   * Snooze a suggestion until a future time.
+   */
+  @Post(':id/snooze')
+  async snoozeSuggestion(
+    @CurrentUser() user: RequestUser,
+    @Param('id') suggestionId: string,
+    @Body() input: SnoozeSuggestionInput,
+  ): Promise<SlackSuggestion> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = SnoozeSuggestionSchema.parse(input);
+    return this.suggestionService.snoozeSuggestion(
       suggestionId,
       user.organizationId,
       validated,

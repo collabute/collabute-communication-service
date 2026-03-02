@@ -111,6 +111,35 @@ export const slackChannelsRelations = relations(slackChannels, ({ one }) => ({
   }),
 }));
 
+// Per-organization channel monitoring configuration
+export const slackChannelMonitors = pgTable(
+  'slack_channel_monitors',
+  {
+    id: text('id').primaryKey().$defaultFn(createId),
+    organizationId: text('organization_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    channelName: text('channel_name'),
+    isActive: boolean('is_active').notNull().default(true),
+    filterKeywords: text('filter_keywords').array(),
+    monitorThreads: boolean('monitor_threads').notNull().default(true),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index('slack_channel_monitors_org_idx').on(table.organizationId),
+    unique('slack_channel_monitors_org_channel_unique').on(
+      table.organizationId,
+      table.channelId,
+    ),
+  ],
+);
+
 // Track Slack message threads for bidirectional sync
 export const slackMessageThreads = pgTable(
   'slack_message_threads',
@@ -244,6 +273,78 @@ export const slackSuggestions = pgTable(
     ),
     index('slack_suggestions_org_idx').on(table.organizationId),
     index('slack_suggestions_expires_idx').on(table.expiresAt),
+  ],
+);
+
+// Durable dedupe/throttle markers for proactive Slack features.
+export const slackProactiveMarkers = pgTable(
+  'slack_proactive_markers',
+  {
+    id: text('id').primaryKey().$defaultFn(createId),
+    organizationId: text('organization_id').notNull(),
+    proactiveType: text('proactive_type').notNull(),
+    contextId: text('context_id').notNull(),
+    recipientId: text('recipient_id').notNull(),
+    lastTriggeredAt: timestamp('last_triggered_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    unique('slack_proactive_markers_unique').on(
+      table.organizationId,
+      table.proactiveType,
+      table.contextId,
+      table.recipientId,
+    ),
+    index('slack_proactive_markers_expires_idx').on(table.expiresAt),
+  ],
+);
+
+// Sent-recap linkage for no-response follow-up generation.
+export const slackProactiveFollowups = pgTable(
+  'slack_proactive_followups',
+  {
+    id: text('id').primaryKey().$defaultFn(createId),
+    organizationId: text('organization_id').notNull(),
+    originSuggestionId: text('origin_suggestion_id').notNull(),
+    originMessageId: text('origin_message_id').notNull(),
+    originChannelId: text('origin_channel_id').notNull(),
+    originMessageTs: text('origin_message_ts').notNull(),
+    recipientId: text('recipient_id').notNull(),
+    recipientType: text('recipient_type').notNull(), // 'user' | 'channel'
+    hasReply: boolean('has_reply').notNull().default(false),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    followUpGeneratedAt: timestamp('follow_up_generated_at', {
+      withTimezone: true,
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    unique('slack_proactive_followups_origin_unique').on(
+      table.organizationId,
+      table.originMessageId,
+    ),
+    index('slack_proactive_followups_reply_idx').on(
+      table.organizationId,
+      table.hasReply,
+      table.lastCheckedAt,
+    ),
   ],
 );
 

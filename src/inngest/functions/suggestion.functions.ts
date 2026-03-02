@@ -40,6 +40,24 @@ async function recordFailure(
   }
 }
 
+async function postInternalSlackEndpoint(
+  path: string,
+  organizationId: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const appUrl = process.env.APP_URL ?? 'http://localhost:3003';
+  const internalKey = process.env.INTERNAL_SERVICE_KEY;
+  return fetch(`${appUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-organization-id': organizationId,
+      ...(internalKey && { 'x-internal-service-key': internalKey }),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
 /**
  * Process suggestion generation request
  * Called when a trigger fires (meeting.ended, task.created, etc.)
@@ -340,6 +358,115 @@ export const handleSuggestionSkipped = inngest.createFunction(
 );
 
 /**
+ * Handle proactive trigger events and delegate to SlackProactiveService via internal API.
+ */
+export const handleSlackProactiveTrigger = inngest.createFunction(
+  {
+    id: 'slack-proactive-trigger',
+    retries: 2,
+  },
+  { event: INNGEST_EVENTS.SLACK_PROACTIVE_TRIGGER },
+  async ({ event, logger }) => {
+    const response = await postInternalSlackEndpoint(
+      '/internal/slack/proactive/trigger',
+      event.data.organizationId,
+      {
+        userId: event.data.userId,
+        proactiveType: event.data.proactiveType,
+        meetingId: event.data.meetingId,
+        taskId: event.data.taskId,
+        contextId: event.data.contextId,
+        recipientId: event.data.recipientId,
+        recipientType: event.data.recipientType,
+        severity: event.data.severity,
+        evidenceSnippet: event.data.evidenceSnippet,
+        dryRun: event.data.dryRun,
+      },
+    );
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `Proactive trigger failed (${response.status}): ${text || 'unknown error'}`,
+      );
+    }
+
+    const result = (await response.json()) as {
+      success: boolean;
+      createdSuggestionIds?: string[];
+      reason?: string;
+    };
+    logger.info('Processed proactive trigger', {
+      proactiveType: event.data.proactiveType,
+      organizationId: event.data.organizationId,
+      created: result.createdSuggestionIds?.length ?? 0,
+      reason: result.reason,
+    });
+
+    return result;
+  },
+);
+
+/**
+ * Scheduled scan for owner nudge reminders.
+ */
+export const runOwnerNudgeScan = inngest.createFunction(
+  { id: 'slack-owner-nudge-scan', retries: 1 },
+  { cron: '0 * * * *' },
+  async ({ logger }) => {
+    const response = await postInternalSlackEndpoint(
+      '/internal/slack/proactive/scan-owner-nudges',
+      'system',
+      {},
+    );
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `Owner nudge scan failed (${response.status}): ${text || 'unknown error'}`,
+      );
+    }
+
+    const result = (await response.json()) as {
+      evaluated: number;
+      created: number;
+    };
+    logger.info('Owner nudge scan complete', result);
+    return result;
+  },
+);
+
+/**
+ * Scheduled scan for no-response follow-ups.
+ */
+export const runNoResponseFollowUpScan = inngest.createFunction(
+  { id: 'slack-no-response-followup-scan', retries: 1 },
+  { cron: '15 * * * *' },
+  async ({ logger }) => {
+    const response = await postInternalSlackEndpoint(
+      '/internal/slack/proactive/scan-no-response',
+      'system',
+      {},
+    );
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `No-response scan failed (${response.status}): ${text || 'unknown error'}`,
+      );
+    }
+
+    const result = (await response.json()) as {
+      evaluated: number;
+      created: number;
+      replied: number;
+    };
+    logger.info('No-response follow-up scan complete', result);
+    return result;
+  },
+);
+
+/**
  * Cleanup expired suggestions (run on schedule)
  */
 export const cleanupExpiredSuggestions = inngest.createFunction(
@@ -419,6 +546,9 @@ export const suggestionFunctions = [
   handleSuggestionCreated,
   handleSuggestionSent,
   handleSuggestionSkipped,
+  handleSlackProactiveTrigger,
+  runOwnerNudgeScan,
+  runNoResponseFollowUpScan,
   cleanupExpiredSuggestions,
   cleanupOldFailures,
 ];

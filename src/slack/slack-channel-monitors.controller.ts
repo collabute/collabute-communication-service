@@ -1,0 +1,170 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { and, desc, eq } from 'drizzle-orm';
+import { CurrentUser, InternalAuthGuard, type RequestUser } from '../common';
+import { DrizzleService, slackChannelMonitors } from '../database';
+import {
+  CreateChannelMonitorSchema,
+  UpdateChannelMonitorSchema,
+  type ChannelMonitor,
+  type CreateChannelMonitorInput,
+  type UpdateChannelMonitorInput,
+} from './slack.types';
+
+@Controller('slack/channel-monitors')
+@UseGuards(InternalAuthGuard)
+export class SlackChannelMonitorsController {
+  constructor(private readonly drizzle: DrizzleService) {}
+
+  @Get()
+  async list(@CurrentUser() user: RequestUser): Promise<ChannelMonitor[]> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const rows = await this.drizzle.db.query.slackChannelMonitors.findMany({
+      where: eq(slackChannelMonitors.organizationId, user.organizationId),
+      orderBy: [desc(slackChannelMonitors.updatedAt)],
+    });
+
+    return rows.map(this.toResponse);
+  }
+
+  @Post()
+  async create(
+    @CurrentUser() user: RequestUser,
+    @Body() input: CreateChannelMonitorInput,
+  ): Promise<ChannelMonitor> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = CreateChannelMonitorSchema.parse(input);
+
+    const [existing] = await this.drizzle.db
+      .select({ id: slackChannelMonitors.id })
+      .from(slackChannelMonitors)
+      .where(
+        and(
+          eq(slackChannelMonitors.organizationId, user.organizationId),
+          eq(slackChannelMonitors.channelId, validated.channelId),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      const [updated] = await this.drizzle.db
+        .update(slackChannelMonitors)
+        .set({
+          channelName: validated.channelName ?? null,
+          filterKeywords: validated.filterKeywords ?? null,
+          monitorThreads: validated.monitorThreads,
+          isActive: true,
+        })
+        .where(eq(slackChannelMonitors.id, existing.id))
+        .returning();
+
+      return this.toResponse(updated);
+    }
+
+    const [created] = await this.drizzle.db
+      .insert(slackChannelMonitors)
+      .values({
+        organizationId: user.organizationId,
+        channelId: validated.channelId,
+        channelName: validated.channelName ?? null,
+        filterKeywords: validated.filterKeywords ?? null,
+        monitorThreads: validated.monitorThreads,
+      })
+      .returning();
+
+    return this.toResponse(created);
+  }
+
+  @Patch(':id')
+  async update(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @Body() input: UpdateChannelMonitorInput,
+  ): Promise<ChannelMonitor> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = UpdateChannelMonitorSchema.parse(input);
+    const [updated] = await this.drizzle.db
+      .update(slackChannelMonitors)
+      .set({
+        ...(validated.isActive !== undefined
+          ? { isActive: validated.isActive }
+          : {}),
+        ...(validated.filterKeywords !== undefined
+          ? { filterKeywords: validated.filterKeywords }
+          : {}),
+        ...(validated.monitorThreads !== undefined
+          ? { monitorThreads: validated.monitorThreads }
+          : {}),
+      })
+      .where(
+        and(
+          eq(slackChannelMonitors.id, id),
+          eq(slackChannelMonitors.organizationId, user.organizationId),
+        ),
+      )
+      .returning();
+
+    if (!updated) {
+      throw new BadRequestException('Channel monitor not found');
+    }
+
+    return this.toResponse(updated);
+  }
+
+  @Delete(':id')
+  async remove(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+  ): Promise<{ success: boolean }> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const deleted = await this.drizzle.db
+      .delete(slackChannelMonitors)
+      .where(
+        and(
+          eq(slackChannelMonitors.id, id),
+          eq(slackChannelMonitors.organizationId, user.organizationId),
+        ),
+      )
+      .returning({ id: slackChannelMonitors.id });
+
+    return { success: deleted.length > 0 };
+  }
+
+  private toResponse(
+    row: typeof slackChannelMonitors.$inferSelect,
+  ): ChannelMonitor {
+    return {
+      id: row.id,
+      organizationId: row.organizationId,
+      channelId: row.channelId,
+      channelName: row.channelName,
+      isActive: row.isActive,
+      filterKeywords: row.filterKeywords,
+      monitorThreads: row.monitorThreads,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+}
+

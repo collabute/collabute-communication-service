@@ -22,6 +22,7 @@ export const SuggestionStatusEnum = z.enum([
   'sent',
   'skipped',
   'edited',
+  'snoozed',
   'expired',
 ]);
 export type SuggestionStatus = z.infer<typeof SuggestionStatusEnum>;
@@ -166,6 +167,21 @@ export interface SlackSuggestion {
   relevanceScore: number;
   aiReasoning?: string;
   metadata: Record<string, unknown>;
+  proactiveType?:
+    | 'post_meeting_auto_draft'
+    | 'owner_nudge_reminder'
+    | 'blocker_escalation_alert'
+    | 'decision_broadcast_suggestion'
+    | 'no_response_follow_up';
+  priority?: 'low' | 'medium' | 'high';
+  dedupeKey?: string;
+  scheduledFor?: string | null;
+  originMessageId?: string | null;
+  originChannelId?: string | null;
+  originMessageTs?: string | null;
+  hasReply?: boolean;
+  lastCheckedAt?: string | null;
+  followUpSentAt?: string | null;
   createdAt: Date;
   actedAt: Date | null;
   expiresAt: Date;
@@ -194,9 +210,14 @@ export const SuggestionQuerySchema = z.object({
   offset: z.coerce.number().min(0).default(0),
 });
 
+export const SnoozeSuggestionSchema = z.object({
+  until: z.coerce.date(),
+});
+
 export type CreateSuggestionInput = z.infer<typeof CreateSuggestionSchema>;
 export type UpdateSuggestionInput = z.infer<typeof UpdateSuggestionSchema>;
 export type SuggestionQueryInput = z.infer<typeof SuggestionQuerySchema>;
+export type SnoozeSuggestionInput = z.infer<typeof SnoozeSuggestionSchema>;
 
 // Inngest Event Types
 export const SUGGESTION_INNGEST_EVENTS = {

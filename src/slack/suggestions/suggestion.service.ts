@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, sql, inArray, or } from 'drizzle-orm';
 import { getDb, schema } from '../../inngest/db';
 import { inngest } from '../../inngest/inngest.client';
 import { INNGEST_EVENTS } from '../../inngest/inngest.types';
@@ -13,12 +13,18 @@ import type {
   SuggestionStatus,
   UpdateSuggestionInput,
   SuggestionQueryInput,
+  SnoozeSuggestionInput,
   ContextType,
   SlackBlock,
   SuggestionRule,
 } from './suggestion.types';
 
 const { slackSuggestions } = schema;
+const {
+  slackMessageThreads,
+  slackWorkspaces,
+  slackProactiveFollowups,
+} = schema;
 const SUGGESTION_EXPIRY_HOURS = 24;
 
 // Result type for partial failure handling
@@ -234,6 +240,27 @@ export class SuggestionService {
     return this.mapToSuggestion(suggestion);
   }
 
+  private async wakeDueSnoozedSuggestions(
+    organizationId: string,
+    userId: string,
+  ): Promise<void> {
+    const db = getDb();
+    await db
+      .update(slackSuggestions)
+      .set({
+        status: 'pending',
+        actedAt: null,
+      })
+      .where(
+        and(
+          eq(slackSuggestions.organizationId, organizationId),
+          eq(slackSuggestions.userId, userId),
+          eq(slackSuggestions.status, 'snoozed'),
+          sql`${slackSuggestions.actedAt} IS NOT NULL AND ${slackSuggestions.actedAt} <= NOW()`,
+        ),
+      );
+  }
+
   /**
    * Get pending suggestions for a user
    */
@@ -242,6 +269,8 @@ export class SuggestionService {
     userId: string,
     query: SuggestionQueryInput,
   ): Promise<{ suggestions: SlackSuggestion[]; total: number }> {
+    await this.wakeDueSnoozedSuggestions(organizationId, userId);
+
     const db = getDb();
     const conditions = [
       eq(slackSuggestions.organizationId, organizationId),
@@ -250,6 +279,10 @@ export class SuggestionService {
 
     if (query.status) {
       conditions.push(eq(slackSuggestions.status, query.status));
+    } else {
+      conditions.push(
+        inArray(slackSuggestions.status, ['pending', 'edited'] as const),
+      );
     }
 
     if (query.contextType) {
@@ -291,6 +324,8 @@ export class SuggestionService {
     contextType: ContextType,
     contextId: string,
   ): Promise<SlackSuggestion[]> {
+    await this.wakeDueSnoozedSuggestions(organizationId, userId);
+
     const db = getDb();
     const suggestions = await db.query.slackSuggestions.findMany({
       where: and(
@@ -298,7 +333,10 @@ export class SuggestionService {
         eq(slackSuggestions.userId, userId),
         eq(slackSuggestions.contextType, contextType),
         eq(slackSuggestions.contextId, contextId),
-        eq(slackSuggestions.status, 'pending'),
+        or(
+          eq(slackSuggestions.status, 'pending'),
+          eq(slackSuggestions.status, 'edited'),
+        ),
         sql`${slackSuggestions.expiresAt} > NOW()`,
       ),
       orderBy: [desc(slackSuggestions.relevanceScore)],
@@ -346,6 +384,7 @@ export class SuggestionService {
 
     try {
       let messageTs: string;
+      let originChannelId: string;
 
       // Convert SlackBlock[] to Record<string, unknown>[] for API compatibility
       const blocks = suggestion.messageBlocks?.map(
@@ -361,6 +400,7 @@ export class SuggestionService {
           blocks ? { blocks } : undefined,
         );
         messageTs = result ?? '';
+        originChannelId = suggestion.recipientId;
       } else {
         // Send DM
         const result = await this.slackApi.sendDirectMessage(
@@ -370,10 +410,87 @@ export class SuggestionService {
           blocks ? { blocks } : undefined,
         );
         messageTs = result?.messageTs ?? '';
+        originChannelId = result?.channelId ?? '';
       }
 
-      // Update status to sent
-      await this.updateSuggestionStatus(suggestionId, 'sent');
+      if (!messageTs || !originChannelId) {
+        throw new Error('Slack send completed without message metadata');
+      }
+
+      const now = new Date();
+      const originMessageId = `${originChannelId}:${messageTs}`;
+      const isNoResponseFollowUp =
+        suggestion.proactiveType === 'no_response_follow_up';
+      const metadata = {
+        ...(suggestion.metadata ?? {}),
+        originMessageId,
+        originChannelId,
+        originMessageTs: messageTs,
+        hasReply: false,
+        lastCheckedAt: now.toISOString(),
+        followUpSentAt: isNoResponseFollowUp ? now.toISOString() : null,
+      };
+      const db = getDb();
+
+      await db
+        .update(slackSuggestions)
+        .set({
+          status: 'sent',
+          actedAt: now,
+          metadata,
+        })
+        .where(eq(slackSuggestions.id, suggestionId));
+
+      const [workspace] = await db
+        .select({ id: slackWorkspaces.id })
+        .from(slackWorkspaces)
+        .where(eq(slackWorkspaces.organizationId, suggestion.organizationId))
+        .limit(1);
+
+      if (workspace) {
+        await db
+          .insert(slackMessageThreads)
+          .values({
+            channelId: originChannelId,
+            messageTs,
+            threadTs: messageTs,
+            workspaceId: workspace.id,
+            meetingId:
+              suggestion.contextType === 'meeting' ? suggestion.contextId : null,
+          })
+          .onConflictDoNothing();
+      }
+
+      if (suggestion.contextType === 'meeting') {
+        await db
+          .insert(slackProactiveFollowups)
+          .values({
+            organizationId: suggestion.organizationId,
+            originSuggestionId: suggestion.id,
+            originMessageId,
+            originChannelId,
+            originMessageTs: messageTs,
+            recipientId: suggestion.recipientId,
+            recipientType: suggestion.recipientType,
+            hasReply: false,
+            lastCheckedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [
+              slackProactiveFollowups.organizationId,
+              slackProactiveFollowups.originMessageId,
+            ],
+            set: {
+              originSuggestionId: suggestion.id,
+              originChannelId,
+              originMessageTs: messageTs,
+              recipientId: suggestion.recipientId,
+              recipientType: suggestion.recipientType,
+              hasReply: false,
+              lastCheckedAt: now,
+            },
+          });
+      }
 
       // Emit sent event
       await inngest.send({
@@ -388,7 +505,13 @@ export class SuggestionService {
       return {
         ...suggestion,
         status: 'sent',
-        actedAt: new Date(),
+        actedAt: now,
+        metadata,
+        originMessageId,
+        originChannelId,
+        originMessageTs: messageTs,
+        hasReply: false,
+        lastCheckedAt: now.toISOString(),
       };
     } catch (error) {
       this.logger.error(`Failed to send suggestion ${suggestionId}:`, error);
@@ -428,6 +551,55 @@ export class SuggestionService {
       status: 'skipped',
       actedAt: new Date(),
     };
+  }
+
+  /**
+   * Snooze a suggestion until a future date/time.
+   * Uses actedAt as wake-up timestamp for the snoozed state.
+   */
+  async snoozeSuggestion(
+    suggestionId: string,
+    organizationId: string,
+    input: SnoozeSuggestionInput,
+  ): Promise<SlackSuggestion> {
+    const suggestion = await this.getSuggestion(suggestionId, organizationId);
+
+    if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
+      throw new Error(
+        `Suggestion cannot be snoozed (status: ${suggestion.status})`,
+      );
+    }
+
+    if (input.until.getTime() <= Date.now()) {
+      throw new Error('Snooze time must be in the future');
+    }
+
+    // Keep suggestion visible once wake-up time is reached. Without extending
+    // expiry, a long snooze can permanently hide the suggestion.
+    const minExpiryAtWake = new Date(input.until.getTime() + 60 * 1000);
+    const nextExpiresAt =
+      suggestion.expiresAt.getTime() > minExpiryAtWake.getTime()
+        ? suggestion.expiresAt
+        : minExpiryAtWake;
+
+    const db = getDb();
+    const metadata = {
+      ...(suggestion.metadata ?? {}),
+      scheduledFor: input.until.toISOString(),
+    };
+
+    const [updated] = await db
+      .update(slackSuggestions)
+      .set({
+        status: 'snoozed',
+        actedAt: input.until,
+        expiresAt: nextExpiresAt,
+        metadata,
+      })
+      .where(eq(slackSuggestions.id, suggestionId))
+      .returning();
+
+    return this.mapToSuggestion(updated);
   }
 
   /**
@@ -501,6 +673,8 @@ export class SuggestionService {
   private mapToSuggestion(
     row: typeof slackSuggestions.$inferSelect,
   ): SlackSuggestion {
+    const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+
     return {
       id: row.id,
       organizationId: row.organizationId,
@@ -517,7 +691,46 @@ export class SuggestionService {
       status: row.status as SlackSuggestion['status'],
       relevanceScore: row.relevanceScore,
       aiReasoning: row.aiReasoning ?? undefined,
-      metadata: row.metadata as Record<string, unknown>,
+      metadata,
+      proactiveType:
+        typeof metadata.proactiveType === 'string'
+          ? (metadata.proactiveType as SlackSuggestion['proactiveType'])
+          : undefined,
+      priority:
+        metadata.priority === 'low' ||
+        metadata.priority === 'medium' ||
+        metadata.priority === 'high'
+          ? (metadata.priority as SlackSuggestion['priority'])
+          : undefined,
+      dedupeKey:
+        typeof metadata.dedupeKey === 'string'
+          ? metadata.dedupeKey
+          : undefined,
+      scheduledFor:
+        typeof metadata.scheduledFor === 'string'
+          ? metadata.scheduledFor
+          : null,
+      originMessageId:
+        typeof metadata.originMessageId === 'string'
+          ? metadata.originMessageId
+          : null,
+      originChannelId:
+        typeof metadata.originChannelId === 'string'
+          ? metadata.originChannelId
+          : null,
+      originMessageTs:
+        typeof metadata.originMessageTs === 'string'
+          ? metadata.originMessageTs
+          : null,
+      hasReply: typeof metadata.hasReply === 'boolean' ? metadata.hasReply : false,
+      lastCheckedAt:
+        typeof metadata.lastCheckedAt === 'string'
+          ? metadata.lastCheckedAt
+          : null,
+      followUpSentAt:
+        typeof metadata.followUpSentAt === 'string'
+          ? metadata.followUpSentAt
+          : null,
       createdAt: row.createdAt,
       actedAt: row.actedAt,
       expiresAt: row.expiresAt,

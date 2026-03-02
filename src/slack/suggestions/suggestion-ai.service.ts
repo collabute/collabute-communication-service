@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
-import { AiService } from '../../ai';
+import { AiService, PosthogAnalyticsService } from '../../ai';
 import { GatewayMemoryClient } from '../../common';
 import type {
   AIRefinementInput,
@@ -53,6 +53,7 @@ export class SuggestionAIService {
   constructor(
     private readonly configService: ConfigService,
     private readonly aiService: AiService,
+    private readonly analytics: PosthogAnalyticsService,
     private readonly gatewayMemory: GatewayMemoryClient,
   ) {
     this.model = this.configService.get<string>('AI_MODEL', DEFAULT_MODEL);
@@ -95,8 +96,7 @@ export class SuggestionAIService {
     context: TriggerContext,
     recipients: Recipient[],
   ): Promise<AIRefinementOutput> {
-    const aiGateway = this.aiService.getGateway();
-    if (!aiGateway) {
+    if (!this.aiService.getGateway()) {
       this.logger.warn('AI gateway not available, falling back to template');
       return this.refineWithTemplate(rule, context, recipients);
     }
@@ -119,15 +119,57 @@ export class SuggestionAIService {
 
     const userPrompt = this.buildUserPrompt(rule, context, recipients);
 
-    const { output } = await generateText({
-      model: aiGateway.languageModel(this.model),
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      output: Output.object({ schema: AIRefinementResponseSchema }),
-      temperature: 0.5,
+    const traceId = `slack_suggestion_${context.trigger}_${Date.now()}`;
+    const startedAt = Date.now();
+    this.analytics.capture({
+      event: 'ai_workflow_started',
+      distinctId: context.userId,
+      traceId,
+      groups: { organization: context.organizationId },
+      properties: {
+        aiSurface: 'communication-slack-suggestion',
+        ruleId: rule.id,
+      },
     });
+
+    let output:
+      | z.infer<typeof AIRefinementResponseSchema>
+      | undefined = undefined;
+    try {
+      const result = await generateText({
+        model: this.aiService.getLanguageModel(this.model, {
+          distinctId: context.userId,
+          traceId,
+          groups: { organization: context.organizationId },
+          privacyMode: true,
+          properties: {
+            aiSurface: 'communication-slack-suggestion',
+            ruleId: rule.id,
+          },
+        }),
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        output: Output.object({ schema: AIRefinementResponseSchema }),
+        temperature: 0.5,
+      });
+      output = result.output as z.infer<typeof AIRefinementResponseSchema>;
+    } catch (error) {
+      this.analytics.capture({
+        event: 'ai_workflow_failed',
+        distinctId: context.userId,
+        traceId,
+        groups: { organization: context.organizationId },
+        properties: {
+          aiSurface: 'communication-slack-suggestion',
+          ruleId: rule.id,
+          durationMs: Date.now() - startedAt,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
+      throw error;
+    }
 
     if (!output) {
       this.logger.warn(
@@ -137,6 +179,19 @@ export class SuggestionAIService {
     }
 
     const blocks = this.generateBlocks(rule, context, output.message);
+    this.analytics.capture({
+      event: 'ai_workflow_completed',
+      distinctId: context.userId,
+      traceId,
+      groups: { organization: context.organizationId },
+      properties: {
+        aiSurface: 'communication-slack-suggestion',
+        ruleId: rule.id,
+        durationMs: Date.now() - startedAt,
+        shouldSuggest: output.shouldSuggest,
+        relevanceScore: output.relevanceScore,
+      },
+    });
 
     return {
       shouldSuggest: output.shouldSuggest,

@@ -1,4 +1,4 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
@@ -8,7 +8,40 @@ const {
   slackMessageBuffer,
   slackSuggestions,
   slackWorkspaces,
+  slackIdentities,
 } = schema;
+
+function scoreBlockerSignal(text: string): number {
+  const normalized = text.toLowerCase();
+  let score = 0;
+  const keywords = [
+    'blocked',
+    'blocker',
+    'stuck',
+    'cannot',
+    "can't",
+    'failing',
+    'failure',
+    'dependency',
+    'escalate',
+  ];
+
+  for (const keyword of keywords) {
+    if (normalized.includes(keyword)) {
+      score += 0.12;
+    }
+  }
+
+  if (/\b(asap|urgent|critical)\b/.test(normalized)) {
+    score += 0.2;
+  }
+
+  if (/\b(ship|release|deploy|deadline)\b/.test(normalized)) {
+    score += 0.15;
+  }
+
+  return Math.min(score, 1);
+}
 
 // Handler for reaction_added events
 export const handleSlackReactionAdded = inngest.createFunction(
@@ -27,7 +60,10 @@ export const handleSlackReactionAdded = inngest.createFunction(
 
     // Find workspace by teamId
     const [workspace] = await db
-      .select({ id: slackWorkspaces.id })
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
       .from(slackWorkspaces)
       .where(eq(slackWorkspaces.teamId, teamId))
       .limit(1);
@@ -87,7 +123,10 @@ export const handleSlackReactionRemoved = inngest.createFunction(
 
     // Find workspace by teamId
     const [workspace] = await db
-      .select({ id: slackWorkspaces.id })
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
       .from(slackWorkspaces)
       .where(eq(slackWorkspaces.teamId, teamId))
       .limit(1);
@@ -147,7 +186,7 @@ export const handleSlackAppMention = inngest.createFunction(
   },
 );
 
-// Handler for message events (thread replies)
+// Handler for message events (thread replies + direct responses in tracked channels/DMs)
 export const handleSlackMessage = inngest.createFunction(
   { id: 'slack-message-received' },
   { event: INNGEST_EVENTS.SLACK_MESSAGE_RECEIVED },
@@ -155,17 +194,12 @@ export const handleSlackMessage = inngest.createFunction(
     const { teamId, event: messageEvent } = event.data;
     const db = getDb();
 
-    // Only process thread replies
-    if (!messageEvent.thread_ts) {
-      return { processed: false, reason: 'Not a thread reply' };
-    }
-
     // Skip bot messages and subtypes (edits, deletes, etc.)
     if (messageEvent.subtype || !messageEvent.user) {
       return { processed: false, reason: 'Bot message or subtype' };
     }
 
-    logger.info('Processing thread reply', {
+    logger.info('Processing message reply signal', {
       teamId,
       channel: messageEvent.channel,
       threadTs: messageEvent.thread_ts,
@@ -174,7 +208,10 @@ export const handleSlackMessage = inngest.createFunction(
 
     // Find workspace by teamId
     const [workspace] = await db
-      .select({ id: slackWorkspaces.id })
+      .select({
+        id: slackWorkspaces.id,
+        organizationId: slackWorkspaces.organizationId,
+      })
       .from(slackWorkspaces)
       .where(eq(slackWorkspaces.teamId, teamId))
       .limit(1);
@@ -184,19 +221,47 @@ export const handleSlackMessage = inngest.createFunction(
       return { processed: false, reason: 'Workspace not found' };
     }
 
-    // Look up parent message in slackMessageThreads
-    // thread_ts points to the parent message's timestamp
-    const [thread] = await db
-      .select()
-      .from(slackMessageThreads)
-      .where(
-        and(
-          eq(slackMessageThreads.workspaceId, workspace.id),
-          eq(slackMessageThreads.channelId, messageEvent.channel),
-          eq(slackMessageThreads.messageTs, messageEvent.thread_ts),
-        ),
-      )
-      .limit(1);
+    let thread: typeof slackMessageThreads.$inferSelect | null = null;
+    if (messageEvent.thread_ts) {
+      // Thread reply: thread_ts points to the parent message timestamp.
+      const [exactThread] = await db
+        .select()
+        .from(slackMessageThreads)
+        .where(
+          and(
+            eq(slackMessageThreads.workspaceId, workspace.id),
+            eq(slackMessageThreads.channelId, messageEvent.channel),
+            eq(slackMessageThreads.messageTs, messageEvent.thread_ts),
+          ),
+        )
+        .limit(1);
+      thread = exactThread ?? null;
+    } else {
+      // Only apply non-thread fallback for direct messages. In channels, unrelated
+      // chatter would otherwise be misclassified as a reply signal.
+      if (!messageEvent.channel.startsWith('D')) {
+        return { processed: false, reason: 'Not a thread reply' };
+      }
+
+      // Non-thread message in a DM: associate to most recent tracked outbound
+      // message in the same DM before this message timestamp.
+      const candidates = await db
+        .select()
+        .from(slackMessageThreads)
+        .where(
+          and(
+            eq(slackMessageThreads.workspaceId, workspace.id),
+            eq(slackMessageThreads.channelId, messageEvent.channel),
+          ),
+        )
+        .orderBy(desc(slackMessageThreads.createdAt))
+        .limit(12);
+
+      thread =
+        candidates.find(
+          (candidate) => Number(candidate.messageTs) < Number(messageEvent.ts),
+        ) ?? null;
+    }
 
     if (!thread) {
       logger.debug('Thread not tracked', {
@@ -211,7 +276,7 @@ export const handleSlackMessage = inngest.createFunction(
       .update(slackMessageThreads)
       .set({
         lastReplyTs: messageEvent.ts,
-        threadTs: messageEvent.thread_ts,
+        threadTs: messageEvent.thread_ts ?? thread.threadTs ?? thread.messageTs,
       })
       .where(eq(slackMessageThreads.id, thread.id));
 
@@ -221,6 +286,46 @@ export const handleSlackMessage = inngest.createFunction(
       meetingId: thread.meetingId,
       replyTs: messageEvent.ts,
     });
+
+    const blockerScore = scoreBlockerSignal(messageEvent.text ?? '');
+    if (blockerScore >= 0.75 && workspace.organizationId) {
+      const [identity] = await db
+        .select({ userId: slackIdentities.userId })
+        .from(slackIdentities)
+        .where(
+          and(
+            eq(slackIdentities.workspaceId, workspace.id),
+            eq(slackIdentities.slackUserId, messageEvent.user),
+          ),
+        )
+        .limit(1);
+
+      if (identity?.userId) {
+        const severity =
+          blockerScore >= 0.9 ? 'high' : blockerScore >= 0.82 ? 'med' : 'low';
+        const evidenceSnippet = (messageEvent.text ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 220);
+
+        await inngest.send({
+          name: INNGEST_EVENTS.SLACK_PROACTIVE_TRIGGER,
+          data: {
+            organizationId: workspace.organizationId,
+            userId: identity.userId,
+            proactiveType: 'blocker_escalation_alert',
+            contextId:
+              thread.taskId ??
+              thread.meetingId ??
+              `${messageEvent.channel}:${thread.messageTs}`,
+            recipientType: 'channel',
+            recipientId: messageEvent.channel,
+            severity,
+            evidenceSnippet,
+          },
+        });
+      }
+    }
 
     // TODO: If associated with task, sync reply as comment via Task Service API
     // This would require:

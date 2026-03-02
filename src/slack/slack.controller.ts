@@ -32,6 +32,7 @@ import {
   RemoveReactionSchema,
   SendDmSchema,
   SendMessageSchema,
+  ShareMeetingToSlackSchema,
   SlackOAuthCallbackSchema,
   type AddReactionInput,
   type MatchParticipantsInput,
@@ -39,11 +40,14 @@ import {
   type RemoveReactionInput,
   type SendDmInput,
   type SendMessageInput,
+  type ShareMeetingToSlackInput,
+  type ShareMeetingToSlackResult,
   type SlackChannel,
   type SlackOAuthCallbackInput,
   type SlackReactionsResponse,
   type UserMatchResult,
 } from './slack.types';
+import { SlackShareService } from './slack-share.service';
 
 @Controller('slack')
 @UseGuards(InternalAuthGuard)
@@ -55,6 +59,7 @@ export class SlackController {
     private readonly apiService: SlackApiService,
     private readonly matcherService: SlackUserMatcherService,
     private readonly reactionsService: SlackReactionsService,
+    private readonly shareService: SlackShareService,
     private readonly configService: ConfigService,
   ) {}
 
@@ -252,6 +257,41 @@ export class SlackController {
       messageTs: result?.messageTs ?? null,
       channelId: result?.channelId,
     };
+  }
+
+  @Post('share-meeting')
+  async shareMeeting(
+    @CurrentUser() user: RequestUser,
+    @Body() input: ShareMeetingToSlackInput,
+  ): Promise<ShareMeetingToSlackResult> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = ShareMeetingToSlackSchema.parse(input);
+    return this.shareService.shareMeeting(user.organizationId, user.id, validated);
+  }
+
+  // Backward-compatible endpoint for one release cycle
+  @Post('share-meeting/:meetingId')
+  async shareMeetingLegacy(
+    @CurrentUser() user: RequestUser,
+    @Param('meetingId') meetingId: string,
+    @Body() input?: Partial<ShareMeetingToSlackInput>,
+  ): Promise<ShareMeetingToSlackResult> {
+    if (!user.organizationId) {
+      throw new BadRequestException('User must be part of an organization');
+    }
+
+    const validated = ShareMeetingToSlackSchema.parse({
+      meetingId,
+      recipientType: input?.recipientType ?? 'channel',
+      recipientId: input?.recipientId ?? 'default',
+      messageOverride: input?.messageOverride,
+      source: input?.source ?? 'manual',
+    });
+
+    return this.shareService.shareMeeting(user.organizationId, user.id, validated);
   }
 
   @Post('reactions/add')

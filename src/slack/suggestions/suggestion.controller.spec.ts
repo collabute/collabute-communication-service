@@ -44,6 +44,7 @@ describe('SuggestionController', () => {
       getSuggestion: jest.fn(),
       sendSuggestion: jest.fn(),
       skipSuggestion: jest.fn(),
+      snoozeSuggestion: jest.fn(),
       editSuggestion: jest.fn(),
     };
 
@@ -304,6 +305,44 @@ describe('SuggestionController', () => {
       await expect(
         controller.editSuggestion(userWithoutOrg, 'suggestion-123', {
           message: 'test',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('snoozeSuggestion', () => {
+    it('snoozes suggestion and returns updated suggestion', async () => {
+      const snoozedSuggestion = {
+        ...mockSuggestion,
+        status: 'snoozed' as const,
+        actedAt: new Date(Date.now() + 3600000),
+      };
+      suggestionService.snoozeSuggestion.mockResolvedValue(snoozedSuggestion);
+
+      const until = new Date(Date.now() + 3600000);
+      const result = await controller.snoozeSuggestion(mockUser, 'suggestion-123', {
+        until,
+      });
+
+      expect(result.status).toBe('snoozed');
+      expect(suggestionService.snoozeSuggestion).toHaveBeenCalledWith(
+        'suggestion-123',
+        'org-123',
+        expect.objectContaining({
+          until: expect.any(Date),
+        }),
+      );
+    });
+
+    it('throws BadRequestException when user has no organization', async () => {
+      const userWithoutOrg = {
+        ...mockUser,
+        organizationId: undefined,
+      } as unknown as RequestUser;
+
+      await expect(
+        controller.snoozeSuggestion(userWithoutOrg, 'suggestion-123', {
+          until: new Date(Date.now() + 3600000),
         }),
       ).rejects.toThrow(BadRequestException);
     });

@@ -11,16 +11,25 @@ import {
 } from '@nestjs/common';
 import { InternalServiceGuard } from '../../common/guards';
 import { SlackInternalService } from './slack-internal.service';
+import { SlackProactiveService } from '../slack-proactive.service';
 import {
   SlackDecisionExtractorService,
   type DecisionExtractionResult,
 } from '../../context-graph/slack-decision-extractor.service';
+import {
+  InternalSlackProactiveTriggerSchema,
+  type InternalSlackProactiveTriggerInput,
+} from '../slack.types';
 
 interface ExtractDecisionsDto {
   organizationId: string;
   channelId: string;
   threadTs: string;
   reactingUserId: string;
+}
+
+interface ProactiveScanBody {
+  organizationId?: string;
 }
 
 /**
@@ -37,6 +46,7 @@ export class SlackInternalController {
   constructor(
     private readonly slackInternal: SlackInternalService,
     private readonly decisionExtractor: SlackDecisionExtractorService,
+    private readonly proactiveService: SlackProactiveService,
   ) {}
 
   /**
@@ -255,5 +265,56 @@ export class SlackInternalController {
       body.channelId,
       body.threadTs,
     );
+  }
+
+  /**
+   * POST /internal/slack/proactive/trigger
+   * Trusted entrypoint for cross-service proactive draft generation.
+   */
+  @Post('proactive/trigger')
+  async triggerProactive(
+    @Headers('x-organization-id') organizationId: string,
+    @Body() body: InternalSlackProactiveTriggerInput,
+  ) {
+    if (!organizationId) {
+      throw new BadRequestException('x-organization-id header is required');
+    }
+
+    const validated = InternalSlackProactiveTriggerSchema.parse(body);
+    const userId = validated.userId ?? 'system';
+
+    return this.proactiveService.run(organizationId, userId, {
+      proactiveType: validated.proactiveType,
+      meetingId: validated.meetingId,
+      taskId: validated.taskId,
+      contextId: validated.contextId,
+      recipientId: validated.recipientId,
+      recipientType: validated.recipientType,
+      severity: validated.severity,
+      evidenceSnippet: validated.evidenceSnippet,
+      dryRun: validated.dryRun,
+    });
+  }
+
+  @Post('proactive/scan-owner-nudges')
+  async scanOwnerNudges(
+    @Headers('x-organization-id') organizationIdHeader: string,
+    @Body() body: ProactiveScanBody = {},
+  ) {
+    const organizationId =
+      body.organizationId ??
+      (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
+    return this.proactiveService.runOwnerNudgeReminderScan(organizationId);
+  }
+
+  @Post('proactive/scan-no-response')
+  async scanNoResponse(
+    @Headers('x-organization-id') organizationIdHeader: string,
+    @Body() body: ProactiveScanBody = {},
+  ) {
+    const organizationId =
+      body.organizationId ??
+      (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
+    return this.proactiveService.runNoResponseFollowUpScan(organizationId);
   }
 }
