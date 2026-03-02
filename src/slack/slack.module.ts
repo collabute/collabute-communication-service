@@ -28,6 +28,10 @@ import { SuggestionService } from './suggestions/suggestion.service';
 import { SuggestionRulesService } from './suggestions/suggestion-rules.service';
 import { SuggestionAIService } from './suggestions/suggestion-ai.service';
 import { RecipientResolverService } from './suggestions/recipient-resolver.service';
+import { SlackShareService } from './slack-share.service';
+import { SlackProactiveService } from './slack-proactive.service';
+import { SlackProactiveController } from './slack-proactive.controller';
+import { SlackChannelMonitorsController } from './slack-channel-monitors.controller';
 
 @Module({
   imports: [ClientsModule, RedisModule, AiModule],
@@ -37,6 +41,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SlackCommandsController,
     SlackInteractiveController,
     SuggestionController,
+    SlackProactiveController,
+    SlackChannelMonitorsController,
     // Internal API
     SlackInternalController,
   ],
@@ -51,6 +57,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SlackCommandsService,
     SlackInteractiveService,
     SlackModalsService,
+    SlackShareService,
+    SlackProactiveService,
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,
@@ -75,6 +83,8 @@ import { RecipientResolverService } from './suggestions/recipient-resolver.servi
     SlackCommandsService,
     SlackInteractiveService,
     SlackModalsService,
+    SlackShareService,
+    SlackProactiveService,
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,

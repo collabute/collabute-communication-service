@@ -12,6 +12,7 @@ import type {
   SuggestionSentEventData,
   SuggestionSkippedEventData,
   SuggestionReadyNotificationData,
+  SlackProactiveTriggerEventData,
 } from './inngest.types';
 
 // Define event schemas for type safety
@@ -56,6 +57,9 @@ type CommunicationEvents = {
   // Cross-service notification event (meeting service listens)
   'notification/suggestion.ready': {
     data: SuggestionReadyNotificationData;
+  };
+  'slack/proactive.trigger': {
+    data: SlackProactiveTriggerEventData;
   };
 };
 

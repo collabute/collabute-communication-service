@@ -68,6 +68,7 @@ export const INNGEST_EVENTS = {
   SUGGESTION_CREATED: 'suggestion/created',
   SUGGESTION_SENT: 'suggestion/sent',
   SUGGESTION_SKIPPED: 'suggestion/skipped',
+  SLACK_PROACTIVE_TRIGGER: 'slack/proactive.trigger',
 } as const;
 
 export type InngestEventName =
@@ -115,4 +116,23 @@ export interface SuggestionReadyNotificationData {
     contextId: string;
     preview: string;
   };
+}
+
+export interface SlackProactiveTriggerEventData {
+  organizationId: string;
+  userId: string;
+  proactiveType:
+    | 'post_meeting_auto_draft'
+    | 'owner_nudge_reminder'
+    | 'blocker_escalation_alert'
+    | 'decision_broadcast_suggestion'
+    | 'no_response_follow_up';
+  meetingId?: string;
+  taskId?: string;
+  contextId?: string;
+  recipientId?: string;
+  recipientType?: 'user' | 'channel';
+  severity?: 'low' | 'med' | 'high';
+  evidenceSnippet?: string;
+  dryRun?: boolean;
 }

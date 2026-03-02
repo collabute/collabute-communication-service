@@ -3,12 +3,12 @@ import { serve } from 'inngest/express';
 import type { Request, Response } from 'express';
 import { Public } from '../common';
 import { inngest } from './inngest.client';
-import { slackEventFunctions } from './functions';
+import { slackEventFunctions, suggestionFunctions } from './functions';
 
 // Create the Inngest serve handler
 const inngestHandler = serve({
   client: inngest,
-  functions: [...slackEventFunctions],
+  functions: [...slackEventFunctions, ...suggestionFunctions],
 });
 
 @Controller('inngest')
