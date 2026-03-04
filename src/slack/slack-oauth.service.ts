@@ -29,17 +29,9 @@ export class SlackOAuthService {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret =
       this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
-    // Allow explicit override via SLACK_REDIRECT_URI, otherwise construct from API_GATEWAY_URL
-    const explicitRedirectUri =
-      this.configService.get<string>('SLACK_REDIRECT_URI');
-    if (explicitRedirectUri) {
-      this.redirectUri = explicitRedirectUri;
-    } else {
-      const gatewayUrl =
-        this.configService.get<string>('API_GATEWAY_URL') ??
-        'http://localhost:3000';
-      this.redirectUri = `${gatewayUrl}/api/slack/oauth/callback`;
-    }
+    // Slack OAuth callback must always use an explicitly configured public URL.
+    this.redirectUri =
+      this.configService.get<string>('SLACK_REDIRECT_URI') ?? '';
   }
 
   getInstallUrl(organizationId: string): string {
@@ -207,7 +199,7 @@ export class SlackOAuthService {
   }
 
   isConfigured(): boolean {
-    return Boolean(this.clientId && this.clientSecret);
+    return Boolean(this.clientId && this.clientSecret && this.redirectUri);
   }
 
   async getInstallation(organizationId: string): Promise<{
