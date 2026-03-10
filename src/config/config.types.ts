@@ -13,6 +13,35 @@ const optionalUrlString = z
   .optional()
   .transform((url) => url?.toString());
 
+const booleanish = z
+  .union([z.boolean(), z.string(), z.number()])
+  .optional()
+  .transform((value) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') return value !== 0;
+    if (!value) return false;
+
+    const normalized = value.trim().toLowerCase();
+    return (
+      normalized === 'true' ||
+      normalized === '1' ||
+      normalized === 'yes' ||
+      normalized === 'on'
+    );
+  });
+
+const csvStringArray = z
+  .string()
+  .optional()
+  .transform((value) =>
+    value
+      ? value
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+      : [],
+  );
+
 export const EnvSchema = z.object({
   // Server
   PORT: z.coerce.number().default(3003),
@@ -31,6 +60,10 @@ export const EnvSchema = z.object({
   SLACK_CLIENT_SECRET: z.string().optional(),
   SLACK_SIGNING_SECRET: z.string().optional(),
   SLACK_REDIRECT_URI: optionalUrlString,
+  SLACK_CHAT_SDK_ENABLED: booleanish.default(false),
+  SLACK_CHAT_SDK_TEAM_IDS: csvStringArray,
+  SLACK_CHAT_SDK_ORGANIZATION_IDS: csvStringArray,
+  SLACK_CHAT_SDK_USER_NAME: z.string().default('collabute'),
 
   // Token encryption (for Slack OAuth tokens)
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
