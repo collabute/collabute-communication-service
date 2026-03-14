@@ -1,8 +1,5 @@
 import { Module } from '@nestjs/common';
 import { SlackController } from './slack.controller';
-import { SlackEventsController } from './slack-events.controller';
-import { SlackCommandsController } from './slack-commands.controller';
-import { SlackInteractiveController } from './slack-interactive.controller';
 import { SlackOAuthService } from './slack-oauth.service';
 import { SlackApiService } from './slack-api.service';
 import { SlackUserMatcherService } from './slack-user-matcher.service';
@@ -32,14 +29,23 @@ import { SlackShareService } from './slack-share.service';
 import { SlackProactiveService } from './slack-proactive.service';
 import { SlackProactiveController } from './slack-proactive.controller';
 import { SlackChannelMonitorsController } from './slack-channel-monitors.controller';
+import { SlackWebhookController } from './chat-sdk/slack-webhook.controller';
+import { SlackWebhookRouterService } from './chat-sdk/slack-webhook-router.service';
+import { SlackLegacyWebhookService } from './chat-sdk/slack-legacy-webhook.service';
+import { SlackChatSdkFeatureFlagService } from './chat-sdk/slack-chat-sdk-feature-flag.service';
+import { SlackChatSdkRuntimeService } from './chat-sdk/slack-chat-sdk-runtime.service';
+import { SlackChatSdkAgentService } from './chat-sdk/slack-chat-sdk-agent.service';
+import { SlackChatSdkCommandService } from './chat-sdk/slack-chat-sdk-command.service';
+import { SlackConversationStateService } from './chat-sdk/slack-conversation-state.service';
+import { SlackPrincipalResolverService } from './chat-sdk/slack-principal-resolver.service';
+import { SlackMeetingStreamMapperService } from './chat-sdk/slack-meeting-stream-mapper.service';
+import { MeetingServiceAgentBackend } from './chat-sdk/meeting-service-agent.backend';
 
 @Module({
   imports: [ClientsModule, RedisModule, AiModule],
   controllers: [
     SlackController,
-    SlackEventsController,
-    SlackCommandsController,
-    SlackInteractiveController,
+    SlackWebhookController,
     SuggestionController,
     SlackProactiveController,
     SlackChannelMonitorsController,
@@ -59,6 +65,16 @@ import { SlackChannelMonitorsController } from './slack-channel-monitors.control
     SlackModalsService,
     SlackShareService,
     SlackProactiveService,
+    SlackWebhookRouterService,
+    SlackLegacyWebhookService,
+    SlackChatSdkFeatureFlagService,
+    SlackChatSdkRuntimeService,
+    SlackChatSdkAgentService,
+    SlackChatSdkCommandService,
+    SlackConversationStateService,
+    SlackPrincipalResolverService,
+    SlackMeetingStreamMapperService,
+    MeetingServiceAgentBackend,
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,
@@ -85,6 +101,15 @@ import { SlackChannelMonitorsController } from './slack-channel-monitors.control
     SlackModalsService,
     SlackShareService,
     SlackProactiveService,
+    SlackWebhookRouterService,
+    SlackChatSdkFeatureFlagService,
+    SlackChatSdkRuntimeService,
+    SlackChatSdkAgentService,
+    SlackChatSdkCommandService,
+    SlackConversationStateService,
+    SlackPrincipalResolverService,
+    SlackMeetingStreamMapperService,
+    MeetingServiceAgentBackend,
     // Suggestion services
     SuggestionService,
     SuggestionRulesService,

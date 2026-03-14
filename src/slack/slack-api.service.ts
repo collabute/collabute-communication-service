@@ -39,6 +39,13 @@ function extractSlackErrorDetails(error: unknown): string {
   return 'Unknown Slack API error';
 }
 
+function isMissingScopeError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const slackError = error as SlackApiError;
+  const apiError = slackError.data?.error ?? slackError.code;
+  return apiError === 'missing_scope' || error.message.includes('missing_scope');
+}
+
 @Injectable()
 export class SlackApiService {
   private readonly logger = new Logger(SlackApiService.name);
@@ -187,15 +194,33 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'conversations.list',
-        () =>
-          client.conversations.list({
-            types: 'public_channel,private_channel',
-            exclude_archived: true,
-          }),
-      );
+      let result;
+      try {
+        result = await this.executeWithRateLimitAndRetry(
+          workspaceId,
+          'conversations.list',
+          () =>
+            client.conversations.list({
+              types: 'public_channel,private_channel',
+              exclude_archived: true,
+            }),
+        );
+      } catch (error) {
+        if (!isMissingScopeError(error)) throw error;
+
+        this.logger.warn(
+          'Missing scope for private channel listing; falling back to public channels only',
+        );
+        result = await this.executeWithRateLimitAndRetry(
+          workspaceId,
+          'conversations.list.public_only',
+          () =>
+            client.conversations.list({
+              types: 'public_channel',
+              exclude_archived: true,
+            }),
+        );
+      }
 
       if (!result.ok || !result.channels) {
         throw new BadRequestException('Slack API returned empty channel list');
@@ -264,6 +289,49 @@ export class SlackApiService {
       );
       throw new InternalServerErrorException(
         `Failed to send Slack message: ${errorDetails}`,
+      );
+    }
+  }
+
+  async sendEphemeralMessage(
+    organizationId: string,
+    channelId: string,
+    userId: string,
+    text: string,
+    options?: {
+      blocks?: Record<string, unknown>[];
+    },
+  ): Promise<void> {
+    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'chat.postEphemeral',
+        () =>
+          client.chat.postEphemeral({
+            channel: channelId,
+            text,
+            user: userId,
+            ...(options?.blocks && { blocks: options.blocks }),
+          } as Parameters<typeof client.chat.postEphemeral>[0]),
+      );
+
+      if (!result.ok) {
+        throw new BadRequestException(
+          `Slack API rejected ephemeral message to channel ${channelId}`,
+        );
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      const errorDetails = extractSlackErrorDetails(error);
+      this.logger.error(
+        `Failed to send Slack ephemeral message to ${channelId}: ${errorDetails}`,
+      );
+      throw new InternalServerErrorException(
+        `Failed to send Slack ephemeral message: ${errorDetails}`,
       );
     }
   }
