@@ -61,9 +61,7 @@ describe('slack-chat-sdk-request', () => {
       type: 'message_action',
       user: { id: 'U123', name: 'alex', team_id: 'T123', username: 'alex' },
     };
-    const rawBody = Buffer.from(
-      `payload=${encodeURIComponent(JSON.stringify(payload))}`,
-    );
+    const rawBody = Buffer.from(`payload=${encodeURIComponent(JSON.stringify(payload))}`);
     const request = {
       body: { payload: JSON.stringify(payload) },
       headers: { 'content-type': 'application/x-www-form-urlencoded' },

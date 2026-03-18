@@ -48,9 +48,7 @@ export class SlackEventsController {
 
     // Log retry information if present
     if (retryNum) {
-      this.logger.warn(
-        `Slack retry #${retryNum}, reason: ${retryReason ?? 'unknown'}`,
-      );
+      this.logger.warn(`Slack retry #${retryNum}, reason: ${retryReason ?? 'unknown'}`);
     }
 
     const parsed = SlackEventPayloadSchema.safeParse(body);

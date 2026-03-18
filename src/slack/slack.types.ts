@@ -254,16 +254,12 @@ export const SlackProactiveRunSchema = z.object({
   dryRun: z.boolean().optional().default(false),
 });
 
-export const InternalSlackProactiveTriggerSchema = SlackProactiveRunSchema.extend(
-  {
-    userId: z.string().min(1).optional(),
-  },
-);
+export const InternalSlackProactiveTriggerSchema = SlackProactiveRunSchema.extend({
+  userId: z.string().min(1).optional(),
+});
 
 export type SlackProactiveConfig = z.infer<typeof SlackProactiveConfigSchema>;
-export type UpdateSlackProactiveConfigInput = z.infer<
-  typeof UpdateSlackProactiveConfigSchema
->;
+export type UpdateSlackProactiveConfigInput = z.infer<typeof UpdateSlackProactiveConfigSchema>;
 export type SlackProactiveRunInput = z.infer<typeof SlackProactiveRunSchema>;
 export type InternalSlackProactiveTriggerInput = z.infer<
   typeof InternalSlackProactiveTriggerSchema

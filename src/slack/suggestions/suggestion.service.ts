@@ -20,11 +20,7 @@ import type {
 } from './suggestion.types';
 
 const { slackSuggestions } = schema;
-const {
-  slackMessageThreads,
-  slackWorkspaces,
-  slackProactiveFollowups,
-} = schema;
+const { slackMessageThreads, slackWorkspaces, slackProactiveFollowups } = schema;
 const SUGGESTION_EXPIRY_HOURS = 24;
 
 // Result type for partial failure handling
@@ -71,8 +67,7 @@ export class SuggestionService {
     }
 
     // Find matching rules (enriched with org context from memory)
-    const matchingRules =
-      await this.rulesService.evaluateRulesWithMemory(context);
+    const matchingRules = await this.rulesService.evaluateRulesWithMemory(context);
     if (matchingRules.length === 0) {
       this.logger.debug('No matching rules for trigger');
       return result;
@@ -91,9 +86,7 @@ export class SuggestionService {
       }
     }
 
-    this.logger.log(
-      `Generated ${result.processed} suggestions, ${result.failed} failures`,
-    );
+    this.logger.log(`Generated ${result.processed} suggestions, ${result.failed} failures`);
     return result;
   }
 
@@ -182,12 +175,8 @@ export class SuggestionService {
 
       return { ruleId: rule.id, success: true, suggestion };
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      this.logger.error(
-        `Error processing rule ${rule.id}: ${errorMessage}`,
-        error,
-      );
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(`Error processing rule ${rule.id}: ${errorMessage}`, error);
       return { ruleId: rule.id, success: false, error: errorMessage };
     }
   }
@@ -240,10 +229,7 @@ export class SuggestionService {
     return this.mapToSuggestion(suggestion);
   }
 
-  private async wakeDueSnoozedSuggestions(
-    organizationId: string,
-    userId: string,
-  ): Promise<void> {
+  private async wakeDueSnoozedSuggestions(organizationId: string, userId: string): Promise<void> {
     const db = getDb();
     await db
       .update(slackSuggestions)
@@ -280,9 +266,7 @@ export class SuggestionService {
     if (query.status) {
       conditions.push(eq(slackSuggestions.status, query.status));
     } else {
-      conditions.push(
-        inArray(slackSuggestions.status, ['pending', 'edited'] as const),
-      );
+      conditions.push(inArray(slackSuggestions.status, ['pending', 'edited'] as const));
     }
 
     if (query.contextType) {
@@ -333,10 +317,7 @@ export class SuggestionService {
         eq(slackSuggestions.userId, userId),
         eq(slackSuggestions.contextType, contextType),
         eq(slackSuggestions.contextId, contextId),
-        or(
-          eq(slackSuggestions.status, 'pending'),
-          eq(slackSuggestions.status, 'edited'),
-        ),
+        or(eq(slackSuggestions.status, 'pending'), eq(slackSuggestions.status, 'edited')),
         sql`${slackSuggestions.expiresAt} > NOW()`,
       ),
       orderBy: [desc(slackSuggestions.relevanceScore)],
@@ -348,10 +329,7 @@ export class SuggestionService {
   /**
    * Get a single suggestion by ID
    */
-  async getSuggestion(
-    suggestionId: string,
-    organizationId: string,
-  ): Promise<SlackSuggestion> {
+  async getSuggestion(suggestionId: string, organizationId: string): Promise<SlackSuggestion> {
     const db = getDb();
     const suggestion = await db.query.slackSuggestions.findFirst({
       where: and(
@@ -370,16 +348,11 @@ export class SuggestionService {
   /**
    * Send a suggestion (approve and deliver to Slack)
    */
-  async sendSuggestion(
-    suggestionId: string,
-    organizationId: string,
-  ): Promise<SlackSuggestion> {
+  async sendSuggestion(suggestionId: string, organizationId: string): Promise<SlackSuggestion> {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(
-        `Suggestion is not pending or edited (status: ${suggestion.status})`,
-      );
+      throw new Error(`Suggestion is not pending or edited (status: ${suggestion.status})`);
     }
 
     try {
@@ -387,9 +360,7 @@ export class SuggestionService {
       let originChannelId: string;
 
       // Convert SlackBlock[] to Record<string, unknown>[] for API compatibility
-      const blocks = suggestion.messageBlocks?.map(
-        (block) => block as Record<string, unknown>,
-      );
+      const blocks = suggestion.messageBlocks?.map((block) => block as Record<string, unknown>);
 
       if (suggestion.recipientType === 'channel') {
         // Send to channel
@@ -419,8 +390,7 @@ export class SuggestionService {
 
       const now = new Date();
       const originMessageId = `${originChannelId}:${messageTs}`;
-      const isNoResponseFollowUp =
-        suggestion.proactiveType === 'no_response_follow_up';
+      const isNoResponseFollowUp = suggestion.proactiveType === 'no_response_follow_up';
       const metadata = {
         ...(suggestion.metadata ?? {}),
         originMessageId,
@@ -455,8 +425,7 @@ export class SuggestionService {
             messageTs,
             threadTs: messageTs,
             workspaceId: workspace.id,
-            meetingId:
-              suggestion.contextType === 'meeting' ? suggestion.contextId : null,
+            meetingId: suggestion.contextType === 'meeting' ? suggestion.contextId : null,
           })
           .onConflictDoNothing();
       }
@@ -522,16 +491,11 @@ export class SuggestionService {
   /**
    * Skip/dismiss a suggestion
    */
-  async skipSuggestion(
-    suggestionId: string,
-    organizationId: string,
-  ): Promise<SlackSuggestion> {
+  async skipSuggestion(suggestionId: string, organizationId: string): Promise<SlackSuggestion> {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(
-        `Suggestion cannot be skipped (status: ${suggestion.status})`,
-      );
+      throw new Error(`Suggestion cannot be skipped (status: ${suggestion.status})`);
     }
 
     await this.updateSuggestionStatus(suggestionId, 'skipped');
@@ -565,9 +529,7 @@ export class SuggestionService {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(
-        `Suggestion cannot be snoozed (status: ${suggestion.status})`,
-      );
+      throw new Error(`Suggestion cannot be snoozed (status: ${suggestion.status})`);
     }
 
     if (input.until.getTime() <= Date.now()) {
@@ -613,9 +575,7 @@ export class SuggestionService {
     const suggestion = await this.getSuggestion(suggestionId, organizationId);
 
     if (suggestion.status !== 'pending' && suggestion.status !== 'edited') {
-      throw new Error(
-        `Suggestion cannot be edited (status: ${suggestion.status})`,
-      );
+      throw new Error(`Suggestion cannot be edited (status: ${suggestion.status})`);
     }
 
     const db = getDb();
@@ -670,9 +630,7 @@ export class SuggestionService {
   /**
    * Map database row to typed suggestion
    */
-  private mapToSuggestion(
-    row: typeof slackSuggestions.$inferSelect,
-  ): SlackSuggestion {
+  private mapToSuggestion(row: typeof slackSuggestions.$inferSelect): SlackSuggestion {
     const metadata = (row.metadata ?? {}) as Record<string, unknown>;
 
     return {
@@ -702,35 +660,17 @@ export class SuggestionService {
         metadata.priority === 'high'
           ? (metadata.priority as SlackSuggestion['priority'])
           : undefined,
-      dedupeKey:
-        typeof metadata.dedupeKey === 'string'
-          ? metadata.dedupeKey
-          : undefined,
-      scheduledFor:
-        typeof metadata.scheduledFor === 'string'
-          ? metadata.scheduledFor
-          : null,
+      dedupeKey: typeof metadata.dedupeKey === 'string' ? metadata.dedupeKey : undefined,
+      scheduledFor: typeof metadata.scheduledFor === 'string' ? metadata.scheduledFor : null,
       originMessageId:
-        typeof metadata.originMessageId === 'string'
-          ? metadata.originMessageId
-          : null,
+        typeof metadata.originMessageId === 'string' ? metadata.originMessageId : null,
       originChannelId:
-        typeof metadata.originChannelId === 'string'
-          ? metadata.originChannelId
-          : null,
+        typeof metadata.originChannelId === 'string' ? metadata.originChannelId : null,
       originMessageTs:
-        typeof metadata.originMessageTs === 'string'
-          ? metadata.originMessageTs
-          : null,
+        typeof metadata.originMessageTs === 'string' ? metadata.originMessageTs : null,
       hasReply: typeof metadata.hasReply === 'boolean' ? metadata.hasReply : false,
-      lastCheckedAt:
-        typeof metadata.lastCheckedAt === 'string'
-          ? metadata.lastCheckedAt
-          : null,
-      followUpSentAt:
-        typeof metadata.followUpSentAt === 'string'
-          ? metadata.followUpSentAt
-          : null,
+      lastCheckedAt: typeof metadata.lastCheckedAt === 'string' ? metadata.lastCheckedAt : null,
+      followUpSentAt: typeof metadata.followUpSentAt === 'string' ? metadata.followUpSentAt : null,
       createdAt: row.createdAt,
       actedAt: row.actedAt,
       expiresAt: row.expiresAt,
@@ -754,8 +694,6 @@ export class SuggestionService {
       },
     });
 
-    this.logger.debug(
-      `Queued suggestion generation for ${context.trigger}:${context.contextId}`,
-    );
+    this.logger.debug(`Queued suggestion generation for ${context.trigger}:${context.contextId}`);
   }
 }

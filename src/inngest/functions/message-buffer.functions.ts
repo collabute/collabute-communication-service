@@ -9,10 +9,7 @@ import {
 const bufferService = new SlackMessageBufferService();
 
 /** Fetch memory context from gateway for message evaluation */
-async function fetchMemoryContext(
-  organizationId: string,
-  channelId: string,
-): Promise<string> {
+async function fetchMemoryContext(organizationId: string, channelId: string): Promise<string> {
   const gatewayUrl = process.env.GATEWAY_URL ?? process.env.API_GATEWAY_URL;
   const internalKey = process.env.INTERNAL_SERVICE_KEY;
   if (!gatewayUrl || !internalKey) return '';
@@ -66,9 +63,7 @@ export const processMessageBuffer = inngest.createFunction(
       (sum: number, g: MessageGroup) => sum + g.messages.length,
       0,
     );
-    logger.info(
-      `Processing ${totalMessages} buffered messages (batch: ${batchId})`,
-    );
+    logger.info(`Processing ${totalMessages} buffered messages (batch: ${batchId})`);
 
     let totalProcessed = 0;
 
@@ -87,32 +82,27 @@ export const processMessageBuffer = inngest.createFunction(
       const internalKey = process.env.INTERNAL_SERVICE_KEY;
 
       try {
-        const response = await fetch(
-          `${appUrl}/internal/slack/evaluate-batch`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-organization-id': organizationId,
-              ...(internalKey && { 'x-internal-service-key': internalKey }),
-            },
-            body: JSON.stringify({
-              channelId,
-              memoryContext,
-              messages: messages.map((m: BufferedMessage) => ({
-                slackUserId: m.slackUserId,
-                text: m.text,
-                messageTs: m.messageTs,
-                threadTs: m.threadTs,
-              })),
-            }),
+        const response = await fetch(`${appUrl}/internal/slack/evaluate-batch`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-organization-id': organizationId,
+            ...(internalKey && { 'x-internal-service-key': internalKey }),
           },
-        );
+          body: JSON.stringify({
+            channelId,
+            memoryContext,
+            messages: messages.map((m: BufferedMessage) => ({
+              slackUserId: m.slackUserId,
+              text: m.text,
+              messageTs: m.messageTs,
+              threadTs: m.threadTs,
+            })),
+          }),
+        });
 
         if (!response.ok) {
-          logger.warn(
-            `Batch evaluation failed for channel ${channelId}: ${response.status}`,
-          );
+          logger.warn(`Batch evaluation failed for channel ${channelId}: ${response.status}`);
         } else {
           const result = (await response.json()) as {
             suggestionsCreated: number;
@@ -132,9 +122,7 @@ export const processMessageBuffer = inngest.createFunction(
     // Mark batch as processed
     await bufferService.markBatchProcessed(batchId);
 
-    logger.info(
-      `Batch processing complete: ${totalProcessed} messages in ${groups.length} groups`,
-    );
+    logger.info(`Batch processing complete: ${totalProcessed} messages in ${groups.length} groups`);
 
     return {
       processed: totalProcessed,

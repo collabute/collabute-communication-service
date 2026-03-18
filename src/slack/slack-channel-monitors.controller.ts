@@ -104,9 +104,7 @@ export class SlackChannelMonitorsController {
     const [updated] = await this.drizzle.db
       .update(slackChannelMonitors)
       .set({
-        ...(validated.isActive !== undefined
-          ? { isActive: validated.isActive }
-          : {}),
+        ...(validated.isActive !== undefined ? { isActive: validated.isActive } : {}),
         ...(validated.filterKeywords !== undefined
           ? { filterKeywords: validated.filterKeywords }
           : {}),
@@ -151,9 +149,7 @@ export class SlackChannelMonitorsController {
     return { success: deleted.length > 0 };
   }
 
-  private toResponse(
-    row: typeof slackChannelMonitors.$inferSelect,
-  ): ChannelMonitor {
+  private toResponse(row: typeof slackChannelMonitors.$inferSelect): ChannelMonitor {
     return {
       id: row.id,
       organizationId: row.organizationId,
@@ -167,4 +163,3 @@ export class SlackChannelMonitorsController {
     };
   }
 }
-

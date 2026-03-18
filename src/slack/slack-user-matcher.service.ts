@@ -1,12 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
-import {
-  DrizzleService,
-  slackIdentities,
-  slackWorkspaces,
-  users,
-  members,
-} from '../database';
+import { DrizzleService, slackIdentities, slackWorkspaces, users, members } from '../database';
 import { SlackApiService } from './slack-api.service';
 import type { UserMatchResult, SlackRecipientMatch } from './slack.types';
 
@@ -43,8 +37,7 @@ export class SlackUserMatcherService {
     for (const slackUser of slackUsers) {
       const emailMatch = slackUser.profile?.email
         ? platformUsers.find(
-            (u) =>
-              u.email.toLowerCase() === slackUser.profile?.email?.toLowerCase(),
+            (u) => u.email.toLowerCase() === slackUser.profile?.email?.toLowerCase(),
           )
         : null;
 
@@ -118,10 +111,7 @@ export class SlackUserMatcherService {
         workspaceOrgId: slackWorkspaces.organizationId,
       })
       .from(slackIdentities)
-      .innerJoin(
-        slackWorkspaces,
-        eq(slackIdentities.workspaceId, slackWorkspaces.id),
-      )
+      .innerJoin(slackWorkspaces, eq(slackIdentities.workspaceId, slackWorkspaces.id))
       .where(eq(slackIdentities.userId, platformUserId))
       .limit(1);
 
@@ -172,12 +162,7 @@ export class SlackUserMatcherService {
       .from(users)
       .innerJoin(members, eq(users.id, members.userId))
       .leftJoin(slackIdentities, eq(users.id, slackIdentities.userId))
-      .where(
-        and(
-          eq(users.email, email.toLowerCase()),
-          eq(members.organizationId, organizationId),
-        ),
-      )
+      .where(and(eq(users.email, email.toLowerCase()), eq(members.organizationId, organizationId)))
       .limit(1);
 
     if (platformUser) {
@@ -233,11 +218,7 @@ export class SlackUserMatcherService {
     const results: SlackRecipientMatch[] = [];
 
     for (const email of participantEmails) {
-      const match = await this.matchSingleParticipant(
-        organizationId,
-        email,
-        workspace?.id ?? null,
-      );
+      const match = await this.matchSingleParticipant(organizationId, email, workspace?.id ?? null);
       results.push(match);
     }
 
@@ -286,17 +267,12 @@ export class SlackUserMatcherService {
 
     if (identity) {
       // Fetch profile from Slack for avatar
-      const profile = await this.fetchSlackUserProfile(
-        organizationId,
-        identity.slackUserId,
-      );
+      const profile = await this.fetchSlackUserProfile(organizationId, identity.slackUserId);
 
       return {
         participantEmail: email,
         participantName:
-          profile?.realName ??
-          identity.slackUsername ??
-          this.extractNameFromEmail(email),
+          profile?.realName ?? identity.slackUsername ?? this.extractNameFromEmail(email),
         slackUserId: identity.slackUserId,
         slackUserName: identity.slackUsername,
         slackAvatarUrl: profile?.avatarUrl ?? null,
@@ -306,18 +282,12 @@ export class SlackUserMatcherService {
 
     // Try to find user directly in Slack API (medium confidence)
     try {
-      const slackUser = await this.slackApi.lookupUserByEmail(
-        organizationId,
-        normalizedEmail,
-      );
+      const slackUser = await this.slackApi.lookupUserByEmail(organizationId, normalizedEmail);
 
       if (slackUser) {
         return {
           participantEmail: email,
-          participantName:
-            slackUser.realName ??
-            slackUser.name ??
-            this.extractNameFromEmail(email),
+          participantName: slackUser.realName ?? slackUser.name ?? this.extractNameFromEmail(email),
           slackUserId: slackUser.id,
           slackUserName: slackUser.name ?? null,
           slackAvatarUrl: slackUser.profile?.image72 ?? null,
@@ -325,9 +295,7 @@ export class SlackUserMatcherService {
         };
       }
     } catch (error) {
-      this.logger.debug(
-        `Could not find Slack user for email ${email}: ${error}`,
-      );
+      this.logger.debug(`Could not find Slack user for email ${email}: ${error}`);
     }
 
     return noMatch;
@@ -380,15 +348,9 @@ export class SlackUserMatcherService {
       if (!user.name) continue;
 
       const normalizedUserName = this.normalizeName(user.name);
-      const similarity = this.calculateSimilarity(
-        normalizedName,
-        normalizedUserName,
-      );
+      const similarity = this.calculateSimilarity(normalizedName, normalizedUserName);
 
-      if (
-        similarity > 0.7 &&
-        (!bestMatch || similarity > bestMatch.confidence)
-      ) {
+      if (similarity > 0.7 && (!bestMatch || similarity > bestMatch.confidence)) {
         bestMatch = { userId: user.id, confidence: similarity };
       }
     }

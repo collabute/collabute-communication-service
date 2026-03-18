@@ -12,16 +12,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
-import {
-  CurrentUser,
-  InternalAuthGuard,
-  Public,
-  type RequestUser,
-} from '../common';
-import {
-  RequirePermissions,
-  Permission,
-} from '../common/guards/permissions.guard';
+import { CurrentUser, InternalAuthGuard, Public, type RequestUser } from '../common';
+import { RequirePermissions, Permission } from '../common/guards/permissions.guard';
 import { SlackApiService } from './slack-api.service';
 import { SlackOAuthService } from './slack-oauth.service';
 import { SlackReactionsService } from './slack-reactions.service';
@@ -80,9 +72,7 @@ export class SlackController {
       };
     }
 
-    const installation = await this.oauthService.getInstallation(
-      user.organizationId,
-    );
+    const installation = await this.oauthService.getInstallation(user.organizationId);
     if (!installation) {
       return {
         connected: false,
@@ -153,9 +143,7 @@ export class SlackController {
 
   @Post('disconnect')
   @RequirePermissions(Permission.INTEGRATION_DISCONNECT)
-  async disconnect(
-    @CurrentUser() user: RequestUser,
-  ): Promise<{ message: string }> {
+  async disconnect(@CurrentUser() user: RequestUser): Promise<{ message: string }> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');
     }
@@ -168,9 +156,7 @@ export class SlackController {
   }
 
   @Get('channels')
-  async listChannels(
-    @CurrentUser() user: RequestUser,
-  ): Promise<SlackChannel[]> {
+  async listChannels(@CurrentUser() user: RequestUser): Promise<SlackChannel[]> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');
     }
@@ -179,9 +165,7 @@ export class SlackController {
   }
 
   @Post('sync-users')
-  async syncUsers(
-    @CurrentUser() user: RequestUser,
-  ): Promise<UserMatchResult[]> {
+  async syncUsers(@CurrentUser() user: RequestUser): Promise<UserMatchResult[]> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');
     }
@@ -222,9 +206,7 @@ export class SlackController {
     }
 
     const validated = SendMessageSchema.parse(input);
-    this.logger.debug(
-      `Sending Slack message to channel ${validated.channelId}`,
-    );
+    this.logger.debug(`Sending Slack message to channel ${validated.channelId}`);
     const messageTs = await this.apiService.sendMessage(
       user.organizationId,
       validated.channelId,
@@ -346,10 +328,6 @@ export class SlackController {
       throw new BadRequestException('User must be part of an organization');
     }
 
-    return this.reactionsService.getReactions(
-      user.organizationId,
-      channel,
-      timestamp,
-    );
+    return this.reactionsService.getReactions(user.organizationId, channel, timestamp);
   }
 }

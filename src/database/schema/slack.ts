@@ -1,14 +1,5 @@
 import { relations } from 'drizzle-orm';
-import {
-  boolean,
-  index,
-  jsonb,
-  pgTable,
-  real,
-  text,
-  timestamp,
-  unique,
-} from 'drizzle-orm/pg-core';
+import { boolean, index, jsonb, pgTable, real, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { createId } from './utils';
 
 // Slack workspace connected to an organization
@@ -23,9 +14,7 @@ export const slackWorkspaces = pgTable(
     botUserId: text('bot_user_id').notNull(),
     installerUserId: text('installer_user_id'),
 
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -36,15 +25,12 @@ export const slackWorkspaces = pgTable(
   (table) => [index('slack_workspaces_team_id_idx').on(table.teamId)],
 );
 
-export const slackWorkspacesRelations = relations(
-  slackWorkspaces,
-  ({ many }) => ({
-    identities: many(slackIdentities),
-    channels: many(slackChannels),
-    messageThreads: many(slackMessageThreads),
-    messageBuffer: many(slackMessageBuffer),
-  }),
-);
+export const slackWorkspacesRelations = relations(slackWorkspaces, ({ many }) => ({
+  identities: many(slackIdentities),
+  channels: many(slackChannels),
+  messageThreads: many(slackMessageThreads),
+  messageBuffer: many(slackMessageBuffer),
+}));
 
 // Mapping between platform users and Slack users
 export const slackIdentities = pgTable(
@@ -55,9 +41,7 @@ export const slackIdentities = pgTable(
     slackUsername: text('slack_username'),
     slackEmail: text('slack_email'),
 
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -68,22 +52,16 @@ export const slackIdentities = pgTable(
   },
   (table) => [
     index('slack_identities_slack_user_id_idx').on(table.slackUserId),
-    unique('slack_identities_user_workspace_unique').on(
-      table.slackUserId,
-      table.workspaceId,
-    ),
+    unique('slack_identities_user_workspace_unique').on(table.slackUserId, table.workspaceId),
   ],
 );
 
-export const slackIdentitiesRelations = relations(
-  slackIdentities,
-  ({ one }) => ({
-    workspace: one(slackWorkspaces, {
-      fields: [slackIdentities.workspaceId],
-      references: [slackWorkspaces.id],
-    }),
+export const slackIdentitiesRelations = relations(slackIdentities, ({ one }) => ({
+  workspace: one(slackWorkspaces, {
+    fields: [slackIdentities.workspaceId],
+    references: [slackWorkspaces.id],
   }),
-);
+}));
 
 // Cached Slack channels for a workspace
 export const slackChannels = pgTable(
@@ -97,10 +75,7 @@ export const slackChannels = pgTable(
     workspaceId: text('workspace_id').notNull(),
   },
   (table) => [
-    unique('slack_channels_channel_workspace_unique').on(
-      table.channelId,
-      table.workspaceId,
-    ),
+    unique('slack_channels_channel_workspace_unique').on(table.channelId, table.workspaceId),
   ],
 );
 
@@ -123,9 +98,7 @@ export const slackChannelMonitors = pgTable(
     filterKeywords: text('filter_keywords').array(),
     monitorThreads: boolean('monitor_threads').notNull().default(true),
 
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -133,10 +106,7 @@ export const slackChannelMonitors = pgTable(
   },
   (table) => [
     index('slack_channel_monitors_org_idx').on(table.organizationId),
-    unique('slack_channel_monitors_org_channel_unique').on(
-      table.organizationId,
-      table.channelId,
-    ),
+    unique('slack_channel_monitors_org_channel_unique').on(table.organizationId, table.channelId),
   ],
 );
 
@@ -150,9 +120,7 @@ export const slackMessageThreads = pgTable(
     threadTs: text('thread_ts'), // Thread timestamp (if replies exist)
     lastReplyTs: text('last_reply_ts'), // Most recent reply timestamp
 
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -164,10 +132,7 @@ export const slackMessageThreads = pgTable(
     meetingId: text('meeting_id'), // Associated meeting (if any)
   },
   (table) => [
-    index('slack_message_threads_workspace_channel_idx').on(
-      table.workspaceId,
-      table.channelId,
-    ),
+    index('slack_message_threads_workspace_channel_idx').on(table.workspaceId, table.channelId),
     index('slack_message_threads_message_ts_idx').on(table.messageTs),
     unique('slack_message_threads_channel_message_unique').on(
       table.channelId,
@@ -177,15 +142,12 @@ export const slackMessageThreads = pgTable(
   ],
 );
 
-export const slackMessageThreadsRelations = relations(
-  slackMessageThreads,
-  ({ one }) => ({
-    workspace: one(slackWorkspaces, {
-      fields: [slackMessageThreads.workspaceId],
-      references: [slackWorkspaces.id],
-    }),
+export const slackMessageThreadsRelations = relations(slackMessageThreads, ({ one }) => ({
+  workspace: one(slackWorkspaces, {
+    fields: [slackMessageThreads.workspaceId],
+    references: [slackWorkspaces.id],
   }),
-);
+}));
 
 // Message buffer for 15-minute batch AI evaluation
 export const slackMessageBuffer = pgTable(
@@ -202,9 +164,7 @@ export const slackMessageBuffer = pgTable(
     processed: boolean('processed').notNull().default(false),
     batchId: text('batch_id'),
 
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     bufferProcessIdx: index('slack_message_buffer_process_idx').on(
@@ -216,15 +176,12 @@ export const slackMessageBuffer = pgTable(
   }),
 );
 
-export const slackMessageBufferRelations = relations(
-  slackMessageBuffer,
-  ({ one }) => ({
-    workspace: one(slackWorkspaces, {
-      fields: [slackMessageBuffer.workspaceId],
-      references: [slackWorkspaces.id],
-    }),
+export const slackMessageBufferRelations = relations(slackMessageBuffer, ({ one }) => ({
+  workspace: one(slackWorkspaces, {
+    fields: [slackMessageBuffer.workspaceId],
+    references: [slackWorkspaces.id],
   }),
-);
+}));
 
 // Slack suggestions for proactive sharing
 // NOTE: Run migration from collabute-gateway, not this service
@@ -259,18 +216,13 @@ export const slackSuggestions = pgTable(
     metadata: jsonb('metadata').notNull().default({}),
 
     // Timestamps
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     actedAt: timestamp('acted_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   },
   (table) => [
     index('slack_suggestions_user_status_idx').on(table.userId, table.status),
-    index('slack_suggestions_context_idx').on(
-      table.contextType,
-      table.contextId,
-    ),
+    index('slack_suggestions_context_idx').on(table.contextType, table.contextId),
     index('slack_suggestions_org_idx').on(table.organizationId),
     index('slack_suggestions_expires_idx').on(table.expiresAt),
   ],
@@ -285,13 +237,9 @@ export const slackProactiveMarkers = pgTable(
     proactiveType: text('proactive_type').notNull(),
     contextId: text('context_id').notNull(),
     recipientId: text('recipient_id').notNull(),
-    lastTriggeredAt: timestamp('last_triggered_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    lastTriggeredAt: timestamp('last_triggered_at', { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -321,15 +269,11 @@ export const slackProactiveFollowups = pgTable(
     recipientId: text('recipient_id').notNull(),
     recipientType: text('recipient_type').notNull(), // 'user' | 'channel'
     hasReply: boolean('has_reply').notNull().default(false),
-    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }).notNull().defaultNow(),
     followUpGeneratedAt: timestamp('follow_up_generated_at', {
       withTimezone: true,
     }),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -359,13 +303,9 @@ export const suggestionFailures = pgTable(
     errorMessage: text('error_message').notNull(),
     errorStack: text('error_stack'),
     retryCount: real('retry_count').notNull().default(0),
-    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }).notNull().defaultNow(),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('suggestion_failures_event_name_idx').on(table.eventName),

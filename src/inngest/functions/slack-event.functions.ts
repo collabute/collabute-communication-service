@@ -258,9 +258,8 @@ export const handleSlackMessage = inngest.createFunction(
         .limit(12);
 
       thread =
-        candidates.find(
-          (candidate) => Number(candidate.messageTs) < Number(messageEvent.ts),
-        ) ?? null;
+        candidates.find((candidate) => Number(candidate.messageTs) < Number(messageEvent.ts)) ??
+        null;
     }
 
     if (!thread) {
@@ -301,12 +300,8 @@ export const handleSlackMessage = inngest.createFunction(
         .limit(1);
 
       if (identity?.userId) {
-        const severity =
-          blockerScore >= 0.9 ? 'high' : blockerScore >= 0.82 ? 'med' : 'low';
-        const evidenceSnippet = (messageEvent.text ?? '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 220);
+        const severity = blockerScore >= 0.9 ? 'high' : blockerScore >= 0.82 ? 'med' : 'low';
+        const evidenceSnippet = (messageEvent.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
         await inngest.send({
           name: INNGEST_EVENTS.SLACK_PROACTIVE_TRIGGER,
@@ -315,9 +310,7 @@ export const handleSlackMessage = inngest.createFunction(
             userId: identity.userId,
             proactiveType: 'blocker_escalation_alert',
             contextId:
-              thread.taskId ??
-              thread.meetingId ??
-              `${messageEvent.channel}:${thread.messageTs}`,
+              thread.taskId ?? thread.meetingId ?? `${messageEvent.channel}:${thread.messageTs}`,
             recipientType: 'channel',
             recipientId: messageEvent.channel,
             severity,
@@ -383,17 +376,13 @@ export const handleSlackAppUninstalled = inngest.createFunction(
       .returning({ id: slackMessageThreads.id });
 
     // Delete message buffer
-    await db
-      .delete(slackMessageBuffer)
-      .where(eq(slackMessageBuffer.workspaceId, workspace.id));
+    await db.delete(slackMessageBuffer).where(eq(slackMessageBuffer.workspaceId, workspace.id));
 
     // Delete suggestions
     if (fullWorkspace?.organizationId) {
       await db
         .delete(slackSuggestions)
-        .where(
-          eq(slackSuggestions.organizationId, fullWorkspace.organizationId),
-        );
+        .where(eq(slackSuggestions.organizationId, fullWorkspace.organizationId));
     }
 
     // Delete identities
@@ -409,9 +398,7 @@ export const handleSlackAppUninstalled = inngest.createFunction(
       .returning({ id: slackChannels.id });
 
     // Delete workspace
-    await db
-      .delete(slackWorkspaces)
-      .where(eq(slackWorkspaces.id, workspace.id));
+    await db.delete(slackWorkspaces).where(eq(slackWorkspaces.id, workspace.id));
 
     logger.info('Workspace cleanup complete', {
       teamId,
@@ -476,14 +463,7 @@ export const handleSlackDecisionMarked = inngest.createFunction(
   { id: 'slack-decision-marked' },
   { event: INNGEST_EVENTS.SLACK_DECISION_MARKED },
   async ({ event, logger }) => {
-    const {
-      organizationId,
-      channelId,
-      threadTs,
-      messageTs,
-      emoji,
-      reactingUserId,
-    } = event.data;
+    const { organizationId, channelId, threadTs, messageTs, emoji, reactingUserId } = event.data;
 
     logger.info('Processing decision marked event', {
       organizationId,
@@ -500,23 +480,20 @@ export const handleSlackDecisionMarked = inngest.createFunction(
     try {
       // Call internal API endpoint to extract decisions
       // This delegates to the SlackDecisionExtractorService
-      const response = await fetch(
-        `${appUrl}/internal/slack/extract-decisions`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-organization-id': organizationId,
-            ...(internalKey && { 'x-internal-service-key': internalKey }),
-          },
-          body: JSON.stringify({
-            organizationId,
-            channelId,
-            threadTs: threadTs || messageTs, // Use message timestamp if no thread
-            reactingUserId,
-          }),
+      const response = await fetch(`${appUrl}/internal/slack/extract-decisions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': organizationId,
+          ...(internalKey && { 'x-internal-service-key': internalKey }),
         },
-      );
+        body: JSON.stringify({
+          organizationId,
+          channelId,
+          threadTs: threadTs || messageTs, // Use message timestamp if no thread
+          reactingUserId,
+        }),
+      });
 
       if (!response.ok) {
         logger.warn(`Decision extraction API returned ${response.status}`);

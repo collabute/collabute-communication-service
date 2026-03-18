@@ -27,13 +27,10 @@ export class SlackCommandsService {
     private readonly drizzle: DrizzleService,
     private readonly configService: ConfigService,
   ) {
-    this.frontendUrl =
-      this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
+    this.frontendUrl = this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
   }
 
-  async handleCommand(
-    payload: SlackCommandPayload,
-  ): Promise<SlackCommandResponse> {
+  async handleCommand(payload: SlackCommandPayload): Promise<SlackCommandResponse> {
     const parsed = this.parseCommand(payload.text);
 
     this.logger.log(
@@ -65,9 +62,7 @@ export class SlackCommandsService {
     return { action, args, raw: trimmed };
   }
 
-  private async handleTasksCommand(
-    payload: SlackCommandPayload,
-  ): Promise<SlackCommandResponse> {
+  private async handleTasksCommand(payload: SlackCommandPayload): Promise<SlackCommandResponse> {
     // Find workspace by team_id
     const [workspace] = await this.drizzle.db
       .select()
@@ -197,9 +192,7 @@ export class SlackCommandsService {
     const taskId = args[0];
 
     if (!taskId) {
-      return this.errorResponse(
-        'Please provide a task ID. Usage: `/collabute task <id>`',
-      );
+      return this.errorResponse('Please provide a task ID. Usage: `/collabute task <id>`');
     }
 
     // Find workspace
@@ -307,9 +300,7 @@ export class SlackCommandsService {
     };
   }
 
-  private async handleStandupCommand(
-    payload: SlackCommandPayload,
-  ): Promise<SlackCommandResponse> {
+  private async handleStandupCommand(payload: SlackCommandPayload): Promise<SlackCommandResponse> {
     // Find workspace
     const [workspace] = await this.drizzle.db
       .select()
@@ -334,29 +325,20 @@ export class SlackCommandsService {
       .limit(1);
 
     if (!identity) {
-      return this.errorResponse(
-        'Your Slack account is not linked to Collabute.',
-      );
+      return this.errorResponse('Your Slack account is not linked to Collabute.');
     }
 
     // Get in-progress and pending tasks
     const inProgressTasks = await this.drizzle.db
       .select({ id: tasks.id, title: tasks.title })
       .from(tasks)
-      .where(
-        and(
-          eq(tasks.assigneeId, identity.userId),
-          eq(tasks.status, 'IN_PROGRESS'),
-        ),
-      )
+      .where(and(eq(tasks.assigneeId, identity.userId), eq(tasks.status, 'IN_PROGRESS')))
       .limit(5);
 
     const pendingTasks = await this.drizzle.db
       .select({ id: tasks.id, title: tasks.title })
       .from(tasks)
-      .where(
-        and(eq(tasks.assigneeId, identity.userId), eq(tasks.status, 'PENDING')),
-      )
+      .where(and(eq(tasks.assigneeId, identity.userId), eq(tasks.status, 'PENDING')))
       .limit(5);
 
     const blocks: SlackBlock[] = [

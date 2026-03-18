@@ -81,9 +81,7 @@ export interface SlackAgentBackendRequest {
 }
 
 export interface SlackAgentBackend {
-  streamConversation(
-    request: SlackAgentBackendRequest,
-  ): AsyncGenerator<SlackAgentBackendEvent>;
+  streamConversation(request: SlackAgentBackendRequest): AsyncGenerator<SlackAgentBackendEvent>;
 }
 
 export interface SlackWebhookRequestSummary {
@@ -91,12 +89,7 @@ export interface SlackWebhookRequestSummary {
   contentType: string;
   eventType?: string;
   formFields?: Record<string, string>;
-  kind:
-    | 'event_callback'
-    | 'interactive'
-    | 'slash_command'
-    | 'unknown'
-    | 'url_verification';
+  kind: 'event_callback' | 'interactive' | 'slash_command' | 'unknown' | 'url_verification';
   payload?: Record<string, unknown>;
   rawBody: string;
   teamId?: string;
@@ -115,13 +108,11 @@ export const CHAT_SDK_SUPPORTED_EVENT_TYPES = new Set([
 
 export const CHAT_SDK_SUPPORTED_INTERACTIVE_TYPES = new Set(['block_actions']);
 
-export function isMeetingServiceStreamEvent(
-  value: unknown,
-): value is AgentStreamEvent {
+export function isMeetingServiceStreamEvent(value: unknown): value is AgentStreamEvent {
   return Boolean(
     value &&
-      typeof value === 'object' &&
-      'type' in value &&
-      typeof (value as { type?: unknown }).type === 'string',
+    typeof value === 'object' &&
+    'type' in value &&
+    typeof (value as { type?: unknown }).type === 'string',
   );
 }

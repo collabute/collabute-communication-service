@@ -2,14 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { SlackCommandsService } from '../slack-commands.service';
 import { SlackEventsService } from '../slack-events.service';
 import { SlackInteractiveService } from '../slack-interactive.service';
-import {
-  SlackCommandPayloadSchema,
-  type SlackCommandResponse,
-} from '../types/commands.types';
-import {
-  SlackEventPayloadSchema,
-  type SlackEventCallback,
-} from '../types/events.types';
+import { SlackCommandPayloadSchema, type SlackCommandResponse } from '../types/commands.types';
+import { SlackEventPayloadSchema, type SlackEventCallback } from '../types/events.types';
 import {
   SlackInteractivePayloadSchema,
   type ViewSubmissionResponse,
@@ -105,11 +99,9 @@ export class SlackLegacyWebhookService {
     }
 
     setImmediate(() => {
-      this.eventsService
-        .handleEvent(parsed.data as SlackEventCallback)
-        .catch((error) => {
-          this.logger.error('Failed to process legacy Slack event', error);
-        });
+      this.eventsService.handleEvent(parsed.data as SlackEventCallback).catch((error) => {
+        this.logger.error('Failed to process legacy Slack event', error);
+      });
     });
 
     return {
@@ -131,9 +123,7 @@ export class SlackLegacyWebhookService {
     }
 
     try {
-      const response = await this.interactiveService.handleInteraction(
-        parsed.data,
-      );
+      const response = await this.interactiveService.handleInteraction(parsed.data);
 
       if (response) {
         return {

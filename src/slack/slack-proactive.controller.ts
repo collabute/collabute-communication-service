@@ -1,17 +1,6 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Patch,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser, InternalAuthGuard, type RequestUser } from '../common';
-import {
-  Permission,
-  RequirePermissions,
-} from '../common/guards/permissions.guard';
+import { Permission, RequirePermissions } from '../common/guards/permissions.guard';
 import { SlackProactiveService } from './slack-proactive.service';
 import {
   SlackProactiveRunSchema,
@@ -29,9 +18,7 @@ export class SlackProactiveController {
 
   @Get('config')
   @RequirePermissions(Permission.INTEGRATION_VIEW)
-  async getConfig(
-    @CurrentUser() user: RequestUser,
-  ): Promise<SlackProactiveConfig> {
+  async getConfig(@CurrentUser() user: RequestUser): Promise<SlackProactiveConfig> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');
     }
@@ -66,4 +53,3 @@ export class SlackProactiveController {
     return this.proactiveService.run(user.organizationId, user.id, validated);
   }
 }
-

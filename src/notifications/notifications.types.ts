@@ -16,9 +16,7 @@ export const SendBatchNotificationsSchema = z.object({
   taskIds: z.array(z.string()).min(1),
 });
 
-export type SendBatchNotificationsInput = z.infer<
-  typeof SendBatchNotificationsSchema
->;
+export type SendBatchNotificationsInput = z.infer<typeof SendBatchNotificationsSchema>;
 
 export const RetryNotificationSchema = z.object({
   notificationId: z.string(),
@@ -32,9 +30,7 @@ export const InternalSendNotificationSchema = z.object({
   organizationId: z.string(),
 });
 
-export type InternalSendNotificationInput = z.infer<
-  typeof InternalSendNotificationSchema
->;
+export type InternalSendNotificationInput = z.infer<typeof InternalSendNotificationSchema>;
 
 export const InternalSendBatchNotificationsSchema = z.object({
   taskIds: z.array(z.string()).min(1),

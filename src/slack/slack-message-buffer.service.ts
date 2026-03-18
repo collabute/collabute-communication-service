@@ -53,10 +53,7 @@ export class SlackMessageBufferService {
       .update(slackMessageBuffer)
       .set({ batchId })
       .where(
-        and(
-          eq(slackMessageBuffer.processed, false),
-          sql`${slackMessageBuffer.batchId} IS NULL`,
-        ),
+        and(eq(slackMessageBuffer.processed, false), sql`${slackMessageBuffer.batchId} IS NULL`),
       );
 
     // Now fetch the claimed messages with organizationId from workspace
@@ -71,16 +68,8 @@ export class SlackMessageBufferService {
         threadTs: slackMessageBuffer.threadTs,
       })
       .from(slackMessageBuffer)
-      .innerJoin(
-        slackWorkspaces,
-        eq(slackMessageBuffer.workspaceId, slackWorkspaces.id),
-      )
-      .where(
-        and(
-          eq(slackMessageBuffer.processed, false),
-          eq(slackMessageBuffer.batchId, batchId),
-        ),
-      );
+      .innerJoin(slackWorkspaces, eq(slackMessageBuffer.workspaceId, slackWorkspaces.id))
+      .where(and(eq(slackMessageBuffer.processed, false), eq(slackMessageBuffer.batchId, batchId)));
 
     // Group by (organizationId, channelId, batchId)
     const groupsMap = new Map<string, MessageGroup>();

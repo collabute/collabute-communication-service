@@ -68,19 +68,14 @@ export class SuggestionAIService {
   /**
    * Refine a suggestion using AI or template fallback
    */
-  async refineSuggestion(
-    input: AIRefinementInput,
-  ): Promise<AIRefinementOutput> {
+  async refineSuggestion(input: AIRefinementInput): Promise<AIRefinementOutput> {
     const { rule, context, recipients } = input;
 
     if (this.aiService.isAvailable()) {
       try {
         return await this.refineWithAI(rule, context, recipients);
       } catch (error) {
-        this.logger.warn(
-          'AI refinement failed, falling back to template',
-          error,
-        );
+        this.logger.warn('AI refinement failed, falling back to template', error);
         return this.refineWithTemplate(rule, context, recipients);
       }
     }
@@ -108,9 +103,7 @@ export class SuggestionAIService {
       userId: context.userId,
       organizationId: context.organizationId,
       intentType: 'suggestion_ai',
-      channelId: (context.metadata as Record<string, unknown>).channelId as
-        | string
-        | undefined,
+      channelId: (context.metadata as Record<string, unknown>).channelId as string | undefined,
     });
 
     const systemPrompt = memory.systemPromptAddendum
@@ -132,9 +125,7 @@ export class SuggestionAIService {
       },
     });
 
-    let output:
-      | z.infer<typeof AIRefinementResponseSchema>
-      | undefined = undefined;
+    let output: z.infer<typeof AIRefinementResponseSchema> | undefined = undefined;
     try {
       const result = await generateText({
         model: this.aiService.getLanguageModel(this.model, {
@@ -172,9 +163,7 @@ export class SuggestionAIService {
     }
 
     if (!output) {
-      this.logger.warn(
-        'AI did not return structured output, falling back to template',
-      );
+      this.logger.warn('AI did not return structured output, falling back to template');
       return this.refineWithTemplate(rule, context, recipients);
     }
 
@@ -211,9 +200,7 @@ export class SuggestionAIService {
     context: TriggerContext,
     recipients: Recipient[],
   ): string {
-    const recipientList = recipients
-      .map((r) => `${r.type}: ${r.name}`)
-      .join(', ');
+    const recipientList = recipients.map((r) => `${r.type}: ${r.name}`).join(', ');
 
     return JSON.stringify(
       {
@@ -258,10 +245,7 @@ export class SuggestionAIService {
   /**
    * Generate human-readable message from rule and context
    */
-  private generateMessage(
-    rule: SuggestionRule,
-    context: TriggerContext,
-  ): string {
+  private generateMessage(rule: SuggestionRule, context: TriggerContext): string {
     const { metadata } = context;
 
     switch (rule.id) {
@@ -297,22 +281,17 @@ export class SuggestionAIService {
     }
   }
 
-  private formatMeetingSummaryMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatMeetingSummaryMessage(metadata: TriggerContext['metadata']): string {
     const title = metadata.meetingTitle ?? 'Meeting';
     const participantCount = metadata.participants?.length ?? 0;
     const summary = metadata.summary ?? '';
 
-    const preview =
-      summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
+    const preview = summary.length > 100 ? `${summary.slice(0, 100)}...` : summary;
 
     return `📋 *${title}* just wrapped up with ${participantCount} participants.\n\n${preview}`;
   }
 
-  private formatAbsentNotificationMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatAbsentNotificationMessage(metadata: TriggerContext['metadata']): string {
     const title = metadata.meetingTitle ?? 'the meeting';
 
     return `Hey! You were mentioned in *${title}* but couldn't make it. Here's what you missed...`;
@@ -331,15 +310,12 @@ export class SuggestionAIService {
       .map((d, i) => `${i + 1}. ${d}`)
       .join('\n');
 
-    const moreText =
-      decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
+    const moreText = decisions.length > 3 ? `\n_...and ${decisions.length - 3} more_` : '';
 
     return `📢 *Decisions from ${title}*\n\n${decisionList}${moreText}`;
   }
 
-  private formatTaskAssignmentMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatTaskAssignmentMessage(metadata: TriggerContext['metadata']): string {
     const taskTitle = metadata.taskTitle ?? 'New task';
     const priority = metadata.priority ?? '';
     const dueDate = metadata.dueDate ?? '';
@@ -371,9 +347,7 @@ export class SuggestionAIService {
     return message;
   }
 
-  private formatActionItemsMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatActionItemsMessage(metadata: TriggerContext['metadata']): string {
     const items = metadata.actionItems ?? [];
     const title = metadata.meetingTitle ?? 'Meeting';
 
@@ -392,9 +366,7 @@ export class SuggestionAIService {
     return `📝 *${items.length} action items from ${title}*\n\n${itemList}`;
   }
 
-  private formatActionItemAssigneeMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatActionItemAssigneeMessage(metadata: TriggerContext['metadata']): string {
     const items = metadata.actionItems ?? [];
     const title = metadata.meetingTitle ?? 'the meeting';
 
@@ -417,9 +389,7 @@ export class SuggestionAIService {
     return message;
   }
 
-  private formatChatAnswerMessage(
-    metadata: TriggerContext['metadata'],
-  ): string {
+  private formatChatAnswerMessage(metadata: TriggerContext['metadata']): string {
     const question = metadata.question ?? '';
     const answer = metadata.answer ?? '';
 
@@ -462,9 +432,7 @@ export class SuggestionAIService {
     return blocks;
   }
 
-  private buildContextElements(
-    context: TriggerContext,
-  ): Array<{ type: string; text: string }> {
+  private buildContextElements(context: TriggerContext): Array<{ type: string; text: string }> {
     const elements: Array<{ type: string; text: string }> = [];
     const { metadata } = context;
 
@@ -477,11 +445,7 @@ export class SuggestionAIService {
 
     if (metadata.priority) {
       const emoji =
-        metadata.priority === 'URGENT'
-          ? '🔴'
-          : metadata.priority === 'HIGH'
-            ? '🟠'
-            : '🟢';
+        metadata.priority === 'URGENT' ? '🔴' : metadata.priority === 'HIGH' ? '🟠' : '🟢';
       elements.push({
         type: 'mrkdwn',
         text: `${emoji} ${metadata.priority}`,
@@ -494,10 +458,7 @@ export class SuggestionAIService {
   /**
    * Calculate relevance score for a suggestion (0-1)
    */
-  private calculateRelevance(
-    rule: SuggestionRule,
-    context: TriggerContext,
-  ): number {
+  private calculateRelevance(rule: SuggestionRule, context: TriggerContext): number {
     let score = 0.5; // Base score
 
     // Priority boost

@@ -172,13 +172,10 @@ export class SlackProactiveService {
 
     const now = new Date();
     const quietWindow = this.getQuietWindow(config, now);
-    const startsSnoozed =
-      quietWindow.inQuietHours && quietWindow.wakeAt !== null;
+    const startsSnoozed = quietWindow.inQuietHours && quietWindow.wakeAt !== null;
     const expiresAt = new Date(now.getTime() + DEDUPE_WINDOW_SECONDS * 1000);
     const scheduledForIso =
-      startsSnoozed && quietWindow.wakeAt
-        ? quietWindow.wakeAt.toISOString()
-        : null;
+      startsSnoozed && quietWindow.wakeAt ? quietWindow.wakeAt.toISOString() : null;
 
     const metadata: Record<string, unknown> = {
       proactiveType: input.proactiveType,
@@ -354,10 +351,7 @@ export class SlackProactiveService {
         .limit(1);
 
       const lastReplyTs = thread[0]?.lastReplyTs;
-      if (
-        lastReplyTs &&
-        Number(lastReplyTs) > Number(row.originMessageTs)
-      ) {
+      if (lastReplyTs && Number(lastReplyTs) > Number(row.originMessageTs)) {
         replied += 1;
         await this.drizzle.db
           .update(slackProactiveFollowups)
@@ -397,23 +391,13 @@ export class SlackProactiveService {
   ): Promise<DraftSuggestion | null> {
     switch (input.proactiveType) {
       case 'post_meeting_auto_draft':
-        return this.buildPostMeetingDraft(
-          organizationId,
-          userId,
-          input,
-          confidenceThreshold,
-        );
+        return this.buildPostMeetingDraft(organizationId, userId, input, confidenceThreshold);
       case 'owner_nudge_reminder':
         return this.buildOwnerNudgeDraft(organizationId, input);
       case 'blocker_escalation_alert':
         return this.buildBlockerDraft(organizationId, input);
       case 'decision_broadcast_suggestion':
-        return this.buildDecisionDraft(
-          organizationId,
-          userId,
-          input,
-          confidenceThreshold,
-        );
+        return this.buildDecisionDraft(organizationId, userId, input, confidenceThreshold);
       case 'no_response_follow_up':
         return this.buildNoResponseDraft(organizationId, input);
       default:
@@ -449,20 +433,12 @@ export class SlackProactiveService {
 
     const decisions = (meeting.decisions ?? []).slice(0, 3);
     const actionItems = (meeting.actionItems ?? []).slice(0, 3);
-    const lines = [
-      `*Meeting recap: ${meeting.title}*`,
-      meeting.summary,
-    ];
+    const lines = [`*Meeting recap: ${meeting.title}*`, meeting.summary];
     if (decisions.length > 0) {
       lines.push(['*Decisions*', ...decisions.map((d) => `- ${d}`)].join('\n'));
     }
     if (actionItems.length > 0) {
-      lines.push(
-        [
-          '*Next steps*',
-          ...actionItems.map((item) => `- ${item.text}`),
-        ].join('\n'),
-      );
+      lines.push(['*Next steps*', ...actionItems.map((item) => `- ${item.text}`)].join('\n'));
     }
 
     return {
@@ -488,20 +464,14 @@ export class SlackProactiveService {
       return null;
     }
 
-    const recipient = await this.resolveRecipient(
-      organizationId,
-      'user',
-      input.recipientId,
-    );
+    const recipient = await this.resolveRecipient(organizationId, 'user', input.recipientId);
     if (!recipient) return null;
 
     const [taskRow] = await this.drizzle.db
       .select({ title: tasks.title })
       .from(tasks)
       .innerJoin(meetings, eq(tasks.meetingId, meetings.id))
-      .where(
-        and(eq(tasks.id, taskId), eq(meetings.organizationId, organizationId)),
-      )
+      .where(and(eq(tasks.id, taskId), eq(meetings.organizationId, organizationId)))
       .limit(1);
     const taskLabel = taskRow?.title ?? taskId;
 
@@ -625,11 +595,7 @@ export class SlackProactiveService {
       'channel';
     const recipientId = input.recipientId ?? followup?.recipientId;
 
-    const recipient = await this.resolveRecipient(
-      organizationId,
-      recipientType,
-      recipientId,
-    );
+    const recipient = await this.resolveRecipient(organizationId, recipientType, recipientId);
     if (!recipient) return null;
 
     return {
@@ -682,9 +648,7 @@ export class SlackProactiveService {
     };
   }
 
-  private async resolveDefaultChannelId(
-    organizationId: string,
-  ): Promise<string | null> {
+  private async resolveDefaultChannelId(organizationId: string): Promise<string | null> {
     const channels = await this.slackApi.listChannels(organizationId);
     if (!channels.length) return null;
 
@@ -875,10 +839,7 @@ export class SlackProactiveService {
     const markerKey = this.markerKey(dedupeKey);
     const marker = { createdAt: Date.now() };
 
-    this.markerMemory.set(
-      markerKey,
-      Date.now() + DEDUPE_WINDOW_SECONDS * 1000,
-    );
+    this.markerMemory.set(markerKey, Date.now() + DEDUPE_WINDOW_SECONDS * 1000);
     await this.setStoredJSON(markerKey, marker, DEDUPE_WINDOW_SECONDS);
   }
 
@@ -892,11 +853,7 @@ export class SlackProactiveService {
     }
   }
 
-  private async setStoredJSON(
-    key: string,
-    value: unknown,
-    ttlSeconds?: number,
-  ): Promise<void> {
+  private async setStoredJSON(key: string, value: unknown, ttlSeconds?: number): Promise<void> {
     if (!this.redis.isAvailable()) return;
     try {
       await this.redis.setJSON(key, value, ttlSeconds);

@@ -3,12 +3,7 @@ import { SlackApiService } from '../slack-api.service';
 import { slackWorkspaces } from '../../database/schema/slack';
 import { eq } from 'drizzle-orm';
 import { db } from '../../database/pool';
-import type {
-  SlackUser,
-  SlackChannel,
-  SlackChannelInfo,
-  SlackMessage,
-} from '../slack.types';
+import type { SlackUser, SlackChannel, SlackChannelInfo, SlackMessage } from '../slack.types';
 
 export interface SlackConversationsResult {
   type: 'slack_conversations';
@@ -86,9 +81,7 @@ export class SlackInternalService {
   /**
    * Check if Slack is connected for an organization
    */
-  async getConnectionStatus(
-    organizationId: string,
-  ): Promise<SlackStatusResult> {
+  async getConnectionStatus(organizationId: string): Promise<SlackStatusResult> {
     try {
       const workspace = await db.query.slackWorkspaces.findFirst({
         where: eq(slackWorkspaces.organizationId, organizationId),
@@ -118,16 +111,9 @@ export class SlackInternalService {
   ): Promise<SlackConversationsResult> {
     try {
       // Get channel info for name
-      const channelInfo = await this.slackApi.getChannelInfo(
-        organizationId,
-        channelId,
-      );
+      const channelInfo = await this.slackApi.getChannelInfo(organizationId, channelId);
 
-      const result = await this.slackApi.getConversationMessages(
-        organizationId,
-        channelId,
-        limit,
-      );
+      const result = await this.slackApi.getConversationMessages(organizationId, channelId, limit);
 
       // Enrich messages with user names
       const enrichedMessages = await this.enrichMessagesWithUserNames(
@@ -196,17 +182,12 @@ export class SlackInternalService {
   /**
    * List channels user has access to
    */
-  async listChannels(
-    organizationId: string,
-    includePrivate = true,
-  ): Promise<SlackChannelsResult> {
+  async listChannels(organizationId: string, includePrivate = true): Promise<SlackChannelsResult> {
     try {
       const channels = await this.slackApi.listChannels(organizationId);
 
       // Filter based on includePrivate flag
-      const filtered = includePrivate
-        ? channels
-        : channels.filter((ch) => !ch.isPrivate);
+      const filtered = includePrivate ? channels : channels.filter((ch) => !ch.isPrivate);
 
       return {
         type: 'slack_channels',
@@ -226,15 +207,9 @@ export class SlackInternalService {
   /**
    * Get channel details
    */
-  async getChannelInfo(
-    organizationId: string,
-    channelId: string,
-  ): Promise<SlackChannelInfoResult> {
+  async getChannelInfo(organizationId: string, channelId: string): Promise<SlackChannelInfoResult> {
     try {
-      const channel = await this.slackApi.getChannelInfo(
-        organizationId,
-        channelId,
-      );
+      const channel = await this.slackApi.getChannelInfo(organizationId, channelId);
 
       if (!channel) {
         return {
@@ -262,10 +237,7 @@ export class SlackInternalService {
   /**
    * List workspace users
    */
-  async listUsers(
-    organizationId: string,
-    limit = 100,
-  ): Promise<SlackUsersResult> {
+  async listUsers(organizationId: string, limit = 100): Promise<SlackUsersResult> {
     try {
       const users = await this.slackApi.listUsers(organizationId);
 
@@ -290,10 +262,7 @@ export class SlackInternalService {
   /**
    * Get user details
    */
-  async getUserInfo(
-    organizationId: string,
-    userId: string,
-  ): Promise<SlackUserInfoResult> {
+  async getUserInfo(organizationId: string, userId: string): Promise<SlackUserInfoResult> {
     try {
       const user = await this.slackApi.getUserInfo(organizationId, userId);
 
@@ -338,10 +307,7 @@ export class SlackInternalService {
       );
 
       // Enrich with user names
-      const enrichedMessages = await this.enrichMessagesWithUserNames(
-        organizationId,
-        messages,
-      );
+      const enrichedMessages = await this.enrichMessagesWithUserNames(organizationId, messages);
 
       return {
         type: 'slack_thread_replies',
@@ -424,10 +390,7 @@ export class SlackInternalService {
       userIdArray.map(async (userId) => {
         const user = await this.slackApi.getUserInfo(organizationId, userId);
         if (user) {
-          userMap.set(
-            userId,
-            user.profile?.displayName || user.realName || user.name,
-          );
+          userMap.set(userId, user.profile?.displayName || user.realName || user.name);
         }
       }),
     );

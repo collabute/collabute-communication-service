@@ -98,10 +98,7 @@ export class SuggestionController {
       throw new BadRequestException('User must be part of an organization');
     }
 
-    return this.suggestionService.getSuggestion(
-      suggestionId,
-      user.organizationId,
-    );
+    return this.suggestionService.getSuggestion(suggestionId, user.organizationId);
   }
 
   /**
@@ -117,10 +114,7 @@ export class SuggestionController {
     }
 
     this.logger.log(`Sending suggestion ${suggestionId}`);
-    return this.suggestionService.sendSuggestion(
-      suggestionId,
-      user.organizationId,
-    );
+    return this.suggestionService.sendSuggestion(suggestionId, user.organizationId);
   }
 
   /**
@@ -136,10 +130,7 @@ export class SuggestionController {
     }
 
     this.logger.log(`Skipping suggestion ${suggestionId}`);
-    return this.suggestionService.skipSuggestion(
-      suggestionId,
-      user.organizationId,
-    );
+    return this.suggestionService.skipSuggestion(suggestionId, user.organizationId);
   }
 
   /**
@@ -157,11 +148,7 @@ export class SuggestionController {
 
     const validated = UpdateSuggestionSchema.parse(input);
     this.logger.log(`Editing suggestion ${suggestionId}`);
-    return this.suggestionService.editSuggestion(
-      suggestionId,
-      user.organizationId,
-      validated,
-    );
+    return this.suggestionService.editSuggestion(suggestionId, user.organizationId, validated);
   }
 
   /**
@@ -178,10 +165,6 @@ export class SuggestionController {
     }
 
     const validated = SnoozeSuggestionSchema.parse(input);
-    return this.suggestionService.snoozeSuggestion(
-      suggestionId,
-      user.organizationId,
-      validated,
-    );
+    return this.suggestionService.snoozeSuggestion(suggestionId, user.organizationId, validated);
   }
 }

@@ -140,12 +140,8 @@ export type AppMentionEvent = z.infer<typeof AppMentionEventSchema>;
 export type MessageEvent = z.infer<typeof MessageEventSchema>;
 export type AppUninstalledEvent = z.infer<typeof AppUninstalledEventSchema>;
 export type TokensRevokedEvent = z.infer<typeof TokensRevokedEventSchema>;
-export type MemberJoinedChannelEvent = z.infer<
-  typeof MemberJoinedChannelEventSchema
->;
-export type AssistantThreadStartedEvent = z.infer<
-  typeof AssistantThreadStartedEventSchema
->;
+export type MemberJoinedChannelEvent = z.infer<typeof MemberJoinedChannelEventSchema>;
+export type AssistantThreadStartedEvent = z.infer<typeof AssistantThreadStartedEventSchema>;
 export type AssistantThreadContextChangedEvent = z.infer<
   typeof AssistantThreadContextChangedEventSchema
 >;

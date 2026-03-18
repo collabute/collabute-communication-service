@@ -38,9 +38,7 @@ export class SlackRateLimiterService {
     // Check if we're in a Retry-After period
     if (bucket.retryAfter && Date.now() < bucket.retryAfter) {
       const waitTime = bucket.retryAfter - Date.now();
-      this.logger.warn(
-        `Rate limited for workspace ${workspaceId}, retry after ${waitTime}ms`,
-      );
+      this.logger.warn(`Rate limited for workspace ${workspaceId}, retry after ${waitTime}ms`);
       return false;
     }
 
@@ -68,10 +66,7 @@ export class SlackRateLimiterService {
   /**
    * Wait until a token is available (with timeout)
    */
-  async acquireWithWait(
-    workspaceId: string,
-    maxWaitMs: number = 30000,
-  ): Promise<boolean> {
+  async acquireWithWait(workspaceId: string, maxWaitMs: number = 30000): Promise<boolean> {
     const startTime = Date.now();
 
     while (Date.now() - startTime < maxWaitMs) {
@@ -91,9 +86,7 @@ export class SlackRateLimiterService {
       await this.sleep(Math.min(waitTime, 1000));
     }
 
-    this.logger.warn(
-      `Timed out waiting for rate limit token for workspace ${workspaceId}`,
-    );
+    this.logger.warn(`Timed out waiting for rate limit token for workspace ${workspaceId}`);
     return false;
   }
 
@@ -105,9 +98,7 @@ export class SlackRateLimiterService {
     bucket.retryAfter = Date.now() + retryAfterSeconds * 1000;
     bucket.tokens = 0; // Drain tokens when rate limited
 
-    this.logger.warn(
-      `Workspace ${workspaceId} rate limited, retry after ${retryAfterSeconds}s`,
-    );
+    this.logger.warn(`Workspace ${workspaceId} rate limited, retry after ${retryAfterSeconds}s`);
   }
 
   /**
@@ -161,15 +152,10 @@ export class SlackRateLimiterService {
   private refillBucket(bucket: TokenBucket): void {
     const now = Date.now();
     const timePassed = now - bucket.lastRefillTime;
-    const tokensToAdd = Math.floor(
-      (timePassed / 1000) * this.config.refillRate,
-    );
+    const tokensToAdd = Math.floor((timePassed / 1000) * this.config.refillRate);
 
     if (tokensToAdd > 0) {
-      bucket.tokens = Math.min(
-        bucket.tokens + tokensToAdd,
-        this.config.maxTokens,
-      );
+      bucket.tokens = Math.min(bucket.tokens + tokensToAdd, this.config.maxTokens);
       bucket.lastRefillTime = now;
     }
   }

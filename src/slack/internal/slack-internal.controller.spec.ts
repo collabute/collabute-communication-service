@@ -112,18 +112,10 @@ describe('SlackInternalController', () => {
     it('returns conversations with default limit', async () => {
       slackInternal.getConversations.mockResolvedValue(mockConversationsResult);
 
-      const result = await controller.getConversations(
-        organizationId,
-        'C123',
-        undefined,
-      );
+      const result = await controller.getConversations(organizationId, 'C123', undefined);
 
       expect(result).toEqual(mockConversationsResult);
-      expect(slackInternal.getConversations).toHaveBeenCalledWith(
-        organizationId,
-        'C123',
-        20,
-      );
+      expect(slackInternal.getConversations).toHaveBeenCalledWith(organizationId, 'C123', 20);
     });
 
     it('returns conversations with custom limit', async () => {
@@ -131,39 +123,35 @@ describe('SlackInternalController', () => {
 
       await controller.getConversations(organizationId, 'C123', '50');
 
-      expect(slackInternal.getConversations).toHaveBeenCalledWith(
-        organizationId,
-        'C123',
-        50,
-      );
+      expect(slackInternal.getConversations).toHaveBeenCalledWith(organizationId, 'C123', 50);
     });
 
     it('throws BadRequestException when channelId is missing', async () => {
-      await expect(
-        controller.getConversations(organizationId, '', undefined),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        controller.getConversations(organizationId, '', undefined),
-      ).rejects.toThrow('channelId is required');
+      await expect(controller.getConversations(organizationId, '', undefined)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(controller.getConversations(organizationId, '', undefined)).rejects.toThrow(
+        'channelId is required',
+      );
     });
 
     it('throws BadRequestException when limit is invalid', async () => {
-      await expect(
-        controller.getConversations(organizationId, 'C123', 'abc'),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        controller.getConversations(organizationId, 'C123', 'abc'),
-      ).rejects.toThrow('limit must be between 1 and 100');
+      await expect(controller.getConversations(organizationId, 'C123', 'abc')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(controller.getConversations(organizationId, 'C123', 'abc')).rejects.toThrow(
+        'limit must be between 1 and 100',
+      );
     });
 
     it('throws BadRequestException when limit is out of range', async () => {
-      await expect(
-        controller.getConversations(organizationId, 'C123', '0'),
-      ).rejects.toThrow('limit must be between 1 and 100');
+      await expect(controller.getConversations(organizationId, 'C123', '0')).rejects.toThrow(
+        'limit must be between 1 and 100',
+      );
 
-      await expect(
-        controller.getConversations(organizationId, 'C123', '101'),
-      ).rejects.toThrow('limit must be between 1 and 100');
+      await expect(controller.getConversations(organizationId, 'C123', '101')).rejects.toThrow(
+        'limit must be between 1 and 100',
+      );
     });
   });
 
@@ -179,11 +167,10 @@ describe('SlackInternalController', () => {
       );
 
       expect(result).toEqual(mockSearchResult);
-      expect(slackInternal.searchMessages).toHaveBeenCalledWith(
-        organizationId,
-        'test query',
-        { channelId: undefined, limit: 20 },
-      );
+      expect(slackInternal.searchMessages).toHaveBeenCalledWith(organizationId, 'test query', {
+        channelId: undefined,
+        limit: 20,
+      });
     });
 
     it('returns search results with channel filter', async () => {
@@ -191,22 +178,16 @@ describe('SlackInternalController', () => {
 
       await controller.searchMessages(organizationId, 'test', 'C123', '10');
 
-      expect(slackInternal.searchMessages).toHaveBeenCalledWith(
-        organizationId,
-        'test',
-        { channelId: 'C123', limit: 10 },
-      );
+      expect(slackInternal.searchMessages).toHaveBeenCalledWith(organizationId, 'test', {
+        channelId: 'C123',
+        limit: 10,
+      });
     });
 
     it('trims query whitespace', async () => {
       slackInternal.searchMessages.mockResolvedValue(mockSearchResult);
 
-      await controller.searchMessages(
-        organizationId,
-        '  test query  ',
-        undefined,
-        undefined,
-      );
+      await controller.searchMessages(organizationId, '  test query  ', undefined, undefined);
 
       expect(slackInternal.searchMessages).toHaveBeenCalledWith(
         organizationId,
@@ -244,10 +225,7 @@ describe('SlackInternalController', () => {
       const result = await controller.listChannels(organizationId, undefined);
 
       expect(result).toEqual(mockChannelsResult);
-      expect(slackInternal.listChannels).toHaveBeenCalledWith(
-        organizationId,
-        true,
-      );
+      expect(slackInternal.listChannels).toHaveBeenCalledWith(organizationId, true);
     });
 
     it('excludes private channels when includePrivate is false', async () => {
@@ -255,10 +233,7 @@ describe('SlackInternalController', () => {
 
       await controller.listChannels(organizationId, 'false');
 
-      expect(slackInternal.listChannels).toHaveBeenCalledWith(
-        organizationId,
-        false,
-      );
+      expect(slackInternal.listChannels).toHaveBeenCalledWith(organizationId, false);
     });
 
     it('includes private channels for any other value', async () => {
@@ -266,10 +241,7 @@ describe('SlackInternalController', () => {
 
       await controller.listChannels(organizationId, 'true');
 
-      expect(slackInternal.listChannels).toHaveBeenCalledWith(
-        organizationId,
-        true,
-      );
+      expect(slackInternal.listChannels).toHaveBeenCalledWith(organizationId, true);
     });
   });
 
@@ -280,19 +252,16 @@ describe('SlackInternalController', () => {
       const result = await controller.getChannelInfo(organizationId, 'C123');
 
       expect(result).toEqual(mockChannelInfoResult);
-      expect(slackInternal.getChannelInfo).toHaveBeenCalledWith(
-        organizationId,
-        'C123',
-      );
+      expect(slackInternal.getChannelInfo).toHaveBeenCalledWith(organizationId, 'C123');
     });
 
     it('throws BadRequestException when channelId is missing', async () => {
-      await expect(
-        controller.getChannelInfo(organizationId, ''),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        controller.getChannelInfo(organizationId, ''),
-      ).rejects.toThrow('channelId is required');
+      await expect(controller.getChannelInfo(organizationId, '')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(controller.getChannelInfo(organizationId, '')).rejects.toThrow(
+        'channelId is required',
+      );
     });
   });
 
@@ -341,16 +310,11 @@ describe('SlackInternalController', () => {
       const result = await controller.getUserInfo(organizationId, 'U123');
 
       expect(result).toEqual(mockUserInfoResult);
-      expect(slackInternal.getUserInfo).toHaveBeenCalledWith(
-        organizationId,
-        'U123',
-      );
+      expect(slackInternal.getUserInfo).toHaveBeenCalledWith(organizationId, 'U123');
     });
 
     it('throws BadRequestException when userId is missing', async () => {
-      await expect(controller.getUserInfo(organizationId, '')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(controller.getUserInfo(organizationId, '')).rejects.toThrow(BadRequestException);
       await expect(controller.getUserInfo(organizationId, '')).rejects.toThrow(
         'userId is required',
       );
@@ -380,12 +344,7 @@ describe('SlackInternalController', () => {
     it('returns thread replies with custom limit', async () => {
       slackInternal.getThreadReplies.mockResolvedValue(mockThreadRepliesResult);
 
-      await controller.getThreadReplies(
-        organizationId,
-        'C123',
-        '1234567890.123456',
-        '100',
-      );
+      await controller.getThreadReplies(organizationId, 'C123', '1234567890.123456', '100');
 
       expect(slackInternal.getThreadReplies).toHaveBeenCalledWith(
         organizationId,
@@ -397,12 +356,7 @@ describe('SlackInternalController', () => {
 
     it('throws BadRequestException when channelId is missing', async () => {
       await expect(
-        controller.getThreadReplies(
-          organizationId,
-          '',
-          '1234567890.123456',
-          undefined,
-        ),
+        controller.getThreadReplies(organizationId, '', '1234567890.123456', undefined),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -414,32 +368,17 @@ describe('SlackInternalController', () => {
 
     it('throws BadRequestException when limit is invalid', async () => {
       await expect(
-        controller.getThreadReplies(
-          organizationId,
-          'C123',
-          '1234567890.123456',
-          'abc',
-        ),
+        controller.getThreadReplies(organizationId, 'C123', '1234567890.123456', 'abc'),
       ).rejects.toThrow('limit must be between 1 and 200');
     });
 
     it('throws BadRequestException when limit is out of range', async () => {
       await expect(
-        controller.getThreadReplies(
-          organizationId,
-          'C123',
-          '1234567890.123456',
-          '0',
-        ),
+        controller.getThreadReplies(organizationId, 'C123', '1234567890.123456', '0'),
       ).rejects.toThrow('limit must be between 1 and 200');
 
       await expect(
-        controller.getThreadReplies(
-          organizationId,
-          'C123',
-          '1234567890.123456',
-          '201',
-        ),
+        controller.getThreadReplies(organizationId, 'C123', '1234567890.123456', '201'),
       ).rejects.toThrow('limit must be between 1 and 200');
     });
   });

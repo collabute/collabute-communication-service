@@ -66,34 +66,21 @@ export class AiService {
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('AI_GATEWAY_API_KEY', '');
-    const posthogApiKey = this.configService.get<string>(
-      'POSTHOG_PROJECT_API_KEY',
-      '',
-    );
-    const posthogHost = this.configService.get<string>(
-      'POSTHOG_HOST',
-      'https://us.i.posthog.com',
-    );
+    const posthogApiKey = this.configService.get<string>('POSTHOG_PROJECT_API_KEY', '');
+    const posthogHost = this.configService.get<string>('POSTHOG_HOST', 'https://us.i.posthog.com');
 
     if (!apiKey) {
-      this.logger.warn(
-        'AI_GATEWAY_API_KEY not configured - AI features disabled',
-      );
+      this.logger.warn('AI_GATEWAY_API_KEY not configured - AI features disabled');
       this.gateway = null;
     } else {
       this.gateway = createGateway({ apiKey });
       this.logger.log('AI Gateway configured');
     }
 
-    this.posthogClient = posthogApiKey
-      ? new PostHog(posthogApiKey, { host: posthogHost })
-      : null;
+    this.posthogClient = posthogApiKey ? new PostHog(posthogApiKey, { host: posthogHost }) : null;
   }
 
-  private withPosthogTracing<TModel>(
-    model: TModel,
-    analytics?: LlmAnalyticsContext,
-  ): TModel {
+  private withPosthogTracing<TModel>(model: TModel, analytics?: LlmAnalyticsContext): TModel {
     if (!this.posthogClient) return model;
     this.identifyForTracing(analytics);
     return withTracing(model as Parameters<typeof withTracing>[0], this.posthogClient, {
@@ -112,10 +99,7 @@ export class AiService {
     if (!this.gateway) {
       throw new Error('AI Gateway not configured');
     }
-    return this.withPosthogTracing(
-      this.gateway.languageModel(modelId),
-      analytics,
-    );
+    return this.withPosthogTracing(this.gateway.languageModel(modelId), analytics);
   }
 
   isAvailable(): boolean {
@@ -177,9 +161,7 @@ export class AiService {
    * Stream chat with tool support - AI decides when to use tools
    * Model format: "provider/model" (e.g., "fireworks/kimi-k2.5")
    */
-  async *streamWithTools(
-    request: ChatWithToolsRequest,
-  ): AsyncGenerator<StreamEvent> {
+  async *streamWithTools(request: ChatWithToolsRequest): AsyncGenerator<StreamEvent> {
     if (!this.gateway) {
       yield { type: 'error', error: 'AI Gateway not configured' };
       return;
@@ -228,10 +210,7 @@ export class AiService {
               toolCall: {
                 id: part.toolCallId,
                 name: part.toolName,
-                arguments:
-                  ('input' in part
-                    ? (part.input as Record<string, unknown>)
-                    : {}) ?? {},
+                arguments: ('input' in part ? (part.input as Record<string, unknown>) : {}) ?? {},
               },
             };
             break;
@@ -248,8 +227,7 @@ export class AiService {
             break;
 
           case 'text-delta': {
-            const delta =
-              'textDelta' in part ? String(part.textDelta) : undefined;
+            const delta = 'textDelta' in part ? String(part.textDelta) : undefined;
             if (delta) {
               yield { type: 'chunk', content: delta };
             }

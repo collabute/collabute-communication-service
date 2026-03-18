@@ -2,10 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { SlashCommandEvent } from 'chat';
 import { SlackApiService } from '../slack-api.service';
 import { SlackCommandsService } from '../slack-commands.service';
-import {
-  SlackCommandPayloadSchema,
-  type SlackCommandPayload,
-} from '../types/commands.types';
+import { SlackCommandPayloadSchema, type SlackCommandPayload } from '../types/commands.types';
 import type { SlackWorkspaceRef } from './slack-chat-sdk.types';
 
 @Injectable()
@@ -17,10 +14,7 @@ export class SlackChatSdkCommandService {
     private readonly slackApi: SlackApiService,
   ) {}
 
-  async handleSlashCommand(
-    workspace: SlackWorkspaceRef,
-    event: SlashCommandEvent,
-  ): Promise<void> {
+  async handleSlashCommand(workspace: SlackWorkspaceRef, event: SlashCommandEvent): Promise<void> {
     const payload = this.buildPayload(workspace.teamId, event);
     if (!payload) {
       return;
@@ -31,12 +25,9 @@ export class SlackChatSdkCommandService {
     const blocks = response.blocks as Record<string, unknown>[] | undefined;
 
     if (response.response_type === 'in_channel') {
-      await this.slackApi.sendMessage(
-        workspace.organizationId,
-        payload.channel_id,
-        text,
-        { blocks },
-      );
+      await this.slackApi.sendMessage(workspace.organizationId, payload.channel_id, text, {
+        blocks,
+      });
       return;
     }
 
@@ -49,18 +40,12 @@ export class SlackChatSdkCommandService {
     );
   }
 
-  private buildPayload(
-    teamId: string,
-    event: SlashCommandEvent,
-  ): SlackCommandPayload | null {
+  private buildPayload(teamId: string, event: SlashCommandEvent): SlackCommandPayload | null {
     const raw =
-      event.raw && typeof event.raw === 'object'
-        ? (event.raw as Record<string, string>)
-        : null;
+      event.raw && typeof event.raw === 'object' ? (event.raw as Record<string, string>) : null;
 
     const channelId =
-      raw?.channel_id ??
-      event.channel.id.replace(/^slack:/, '').replace(/:.+$/, '');
+      raw?.channel_id ?? event.channel.id.replace(/^slack:/, '').replace(/:.+$/, '');
 
     const parsed = SlackCommandPayloadSchema.safeParse({
       api_app_id: raw?.api_app_id ?? 'chat-sdk',

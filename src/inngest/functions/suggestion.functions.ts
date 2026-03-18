@@ -81,14 +81,7 @@ export const handleSuggestionGenerate = inngest.createFunction(
   },
   { event: INNGEST_EVENTS.SUGGESTION_GENERATE },
   async ({ event, logger, step }) => {
-    const {
-      trigger,
-      organizationId,
-      userId,
-      contextType,
-      contextId,
-      metadata,
-    } = event.data;
+    const { trigger, organizationId, userId, contextType, contextId, metadata } = event.data;
 
     logger.info('Processing suggestion generation', {
       trigger,
@@ -180,9 +173,7 @@ export const handleSuggestionGenerate = inngest.createFunction(
       }
     }
 
-    const successCount = results.filter(
-      (r) => r.success && r.suggestionId,
-    ).length;
+    const successCount = results.filter((r) => r.success && r.suggestionId).length;
     const failureCount = results.filter((r) => !r.success).length;
 
     logger.info('Suggestion generation complete', {
@@ -210,24 +201,12 @@ export const handleSuggestionCreated = inngest.createFunction(
     id: 'suggestion-created',
     retries: 2,
     onFailure: async ({ error, event }) => {
-      await recordFailure(
-        event.name,
-        event.data as Record<string, unknown>,
-        error,
-        2,
-      );
+      await recordFailure(event.name, event.data as Record<string, unknown>, error, 2);
     },
   },
   { event: INNGEST_EVENTS.SUGGESTION_CREATED },
   async ({ event, logger, step }) => {
-    const {
-      suggestionId,
-      organizationId,
-      userId,
-      contextType,
-      contextId,
-      preview,
-    } = event.data;
+    const { suggestionId, organizationId, userId, contextType, contextId, preview } = event.data;
 
     logger.info('Suggestion created', {
       suggestionId,
@@ -268,12 +247,7 @@ export const handleSuggestionSent = inngest.createFunction(
     id: 'suggestion-sent',
     retries: 1,
     onFailure: async ({ error, event }) => {
-      await recordFailure(
-        event.name,
-        event.data as Record<string, unknown>,
-        error,
-        1,
-      );
+      await recordFailure(event.name, event.data as Record<string, unknown>, error, 1);
     },
   },
   { event: INNGEST_EVENTS.SUGGESTION_SENT },
@@ -306,12 +280,7 @@ export const handleSuggestionSkipped = inngest.createFunction(
     id: 'suggestion-skipped',
     retries: 1,
     onFailure: async ({ error, event }) => {
-      await recordFailure(
-        event.name,
-        event.data as Record<string, unknown>,
-        error,
-        1,
-      );
+      await recordFailure(event.name, event.data as Record<string, unknown>, error, 1);
     },
   },
   { event: INNGEST_EVENTS.SUGGESTION_SKIPPED },
@@ -386,9 +355,7 @@ export const handleSlackProactiveTrigger = inngest.createFunction(
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      throw new Error(
-        `Proactive trigger failed (${response.status}): ${text || 'unknown error'}`,
-      );
+      throw new Error(`Proactive trigger failed (${response.status}): ${text || 'unknown error'}`);
     }
 
     const result = (await response.json()) as {
@@ -422,9 +389,7 @@ export const runOwnerNudgeScan = inngest.createFunction(
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      throw new Error(
-        `Owner nudge scan failed (${response.status}): ${text || 'unknown error'}`,
-      );
+      throw new Error(`Owner nudge scan failed (${response.status}): ${text || 'unknown error'}`);
     }
 
     const result = (await response.json()) as {
@@ -451,9 +416,7 @@ export const runNoResponseFollowUpScan = inngest.createFunction(
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      throw new Error(
-        `No-response scan failed (${response.status}): ${text || 'unknown error'}`,
-      );
+      throw new Error(`No-response scan failed (${response.status}): ${text || 'unknown error'}`);
     }
 
     const result = (await response.json()) as {

@@ -133,9 +133,7 @@ export type SlackGlobalShortcut = z.infer<typeof SlackGlobalShortcutSchema>;
 export type SlackBlockAction = z.infer<typeof SlackBlockActionSchema>;
 export type SlackViewSubmission = z.infer<typeof SlackViewSubmissionSchema>;
 export type SlackViewClosed = z.infer<typeof SlackViewClosedSchema>;
-export type SlackInteractivePayload = z.infer<
-  typeof SlackInteractivePayloadSchema
->;
+export type SlackInteractivePayload = z.infer<typeof SlackInteractivePayloadSchema>;
 
 // Callback IDs for shortcuts and modals
 export const SLACK_CALLBACK_IDS = {

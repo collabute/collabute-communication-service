@@ -27,12 +27,7 @@ export class SlackEventsService {
   constructor(private readonly agentService: SlackAgentService) {}
 
   async handleEvent(payload: SlackEventCallback): Promise<void> {
-    const {
-      event,
-      team_id: teamId,
-      event_id: eventId,
-      event_time: eventTime,
-    } = payload;
+    const { event, team_id: teamId, event_id: eventId, event_time: eventTime } = payload;
     const eventType = event.type;
 
     this.logger.log(`Received Slack event: ${eventType} from team ${teamId}`);
@@ -45,10 +40,7 @@ export class SlackEventsService {
         break;
 
       case 'reaction_removed':
-        await this.handleReactionRemoved(
-          event as ReactionRemovedEvent,
-          context,
-        );
+        await this.handleReactionRemoved(event as ReactionRemovedEvent, context);
         break;
 
       case 'app_mention':
@@ -69,10 +61,7 @@ export class SlackEventsService {
 
       // AI Agent events (Phase 7)
       case 'assistant_thread_started':
-        await this.handleAssistantThreadStarted(
-          event as AssistantThreadStartedEvent,
-          context,
-        );
+        await this.handleAssistantThreadStarted(event as AssistantThreadStartedEvent, context);
         break;
 
       case 'assistant_thread_context_changed':
@@ -120,9 +109,7 @@ export class SlackEventsService {
       data: { ...context, event: parsed.data },
     });
 
-    this.logger.debug(
-      `Dispatched reaction_removed event for ${event.reaction}`,
-    );
+    this.logger.debug(`Dispatched reaction_removed event for ${event.reaction}`);
   }
 
   private async handleAppMention(
@@ -148,10 +135,7 @@ export class SlackEventsService {
     context: { teamId: string; eventId: string; eventTime: number },
   ): Promise<void> {
     // Skip bot messages and message subtypes we don't care about
-    if (
-      event.subtype === 'bot_message' ||
-      event.subtype === 'message_changed'
-    ) {
+    if (event.subtype === 'bot_message' || event.subtype === 'message_changed') {
       return;
     }
 
@@ -229,19 +213,14 @@ export class SlackEventsService {
       return;
     }
 
-    const { user_id: userId, context: threadContext } =
-      parsed.data.assistant_thread;
+    const { user_id: userId, context: threadContext } = parsed.data.assistant_thread;
 
     this.logger.log(
       `Assistant thread started: user=${userId}, channel=${threadContext.channel_id}`,
     );
 
     // Handle synchronously - set initial prompts
-    await this.agentService.handleThreadStarted(
-      context.teamId,
-      userId,
-      threadContext.channel_id,
-    );
+    await this.agentService.handleThreadStarted(context.teamId, userId, threadContext.channel_id);
   }
 
   private async handleAssistantContextChanged(
@@ -251,15 +230,11 @@ export class SlackEventsService {
     void context;
     const parsed = AssistantThreadContextChangedEventSchema.safeParse(event);
     if (!parsed.success) {
-      this.logger.warn(
-        'Invalid assistant_thread_context_changed event',
-        parsed.error,
-      );
+      this.logger.warn('Invalid assistant_thread_context_changed event', parsed.error);
       return;
     }
 
-    const { user_id: userId, context: threadContext } =
-      parsed.data.assistant_thread;
+    const { user_id: userId, context: threadContext } = parsed.data.assistant_thread;
 
     this.logger.debug(
       `Assistant context changed: user=${userId}, channel=${threadContext.channel_id}`,

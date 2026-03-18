@@ -1,12 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SlackInternalService } from './slack-internal.service';
 import { SlackApiService } from '../slack-api.service';
-import type {
-  SlackUser,
-  SlackChannel,
-  SlackChannelInfo,
-  SlackMessage,
-} from '../slack.types';
+import type { SlackUser, SlackChannel, SlackChannelInfo, SlackMessage } from '../slack.types';
 
 describe('SlackInternalService', () => {
   let service: SlackInternalService;
@@ -62,10 +57,7 @@ describe('SlackInternalService', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        SlackInternalService,
-        { provide: SlackApiService, useValue: mockSlackApi },
-      ],
+      providers: [SlackInternalService, { provide: SlackApiService, useValue: mockSlackApi }],
     }).compile();
 
     service = module.get<SlackInternalService>(SlackInternalService);
@@ -111,32 +103,22 @@ describe('SlackInternalService', () => {
     });
 
     it('returns error when API call fails', async () => {
-      slackApi.getChannelInfo.mockRejectedValue(
-        new Error('No Slack workspace connected'),
-      );
+      slackApi.getChannelInfo.mockRejectedValue(new Error('No Slack workspace connected'));
 
       const result = await service.getConversations(organizationId, 'C123', 20);
 
       expect(result.type).toBe('slack_conversations');
       expect(result.messages).toEqual([]);
       expect(result.hasMore).toBe(false);
-      expect(result.error).toBe(
-        'Slack is not connected. Please connect Slack in Settings.',
-      );
+      expect(result.error).toBe('Slack is not connected. Please connect Slack in Settings.');
     });
 
     it('returns friendly error for channel_not_found', async () => {
       slackApi.getChannelInfo.mockRejectedValue(new Error('channel_not_found'));
 
-      const result = await service.getConversations(
-        organizationId,
-        'invalid',
-        20,
-      );
+      const result = await service.getConversations(organizationId, 'invalid', 20);
 
-      expect(result.error).toBe(
-        'Channel not found or bot does not have access.',
-      );
+      expect(result.error).toBe('Channel not found or bot does not have access.');
     });
   });
 
@@ -281,16 +263,12 @@ describe('SlackInternalService', () => {
     });
 
     it('returns error when listing fails', async () => {
-      slackApi.listUsers.mockRejectedValue(
-        new Error('missing_scope: users:read'),
-      );
+      slackApi.listUsers.mockRejectedValue(new Error('missing_scope: users:read'));
 
       const result = await service.listUsers(organizationId);
 
       expect(result.users).toEqual([]);
-      expect(result.error).toBe(
-        'Missing required Slack permissions. Please reconnect Slack.',
-      );
+      expect(result.error).toBe('Missing required Slack permissions. Please reconnect Slack.');
     });
   });
 
@@ -328,11 +306,7 @@ describe('SlackInternalService', () => {
       slackApi.getThreadReplies.mockResolvedValue([mockMessage]);
       slackApi.getUserInfo.mockResolvedValue(mockUser);
 
-      const result = await service.getThreadReplies(
-        organizationId,
-        'C123',
-        '1234567890.123456',
-      );
+      const result = await service.getThreadReplies(organizationId, 'C123', '1234567890.123456');
 
       expect(result.type).toBe('slack_thread_replies');
       expect(result.channelId).toBe('C123');
@@ -349,25 +323,15 @@ describe('SlackInternalService', () => {
       slackApi.getThreadReplies.mockResolvedValue([replyWithoutName]);
       slackApi.getUserInfo.mockResolvedValue(mockUser);
 
-      const result = await service.getThreadReplies(
-        organizationId,
-        'C123',
-        '1234567890.123456',
-      );
+      const result = await service.getThreadReplies(organizationId, 'C123', '1234567890.123456');
 
       expect(result.messages[0].userName).toBe('John');
     });
 
     it('returns error when fetching replies fails', async () => {
-      slackApi.getThreadReplies.mockRejectedValue(
-        new Error('Thread not found'),
-      );
+      slackApi.getThreadReplies.mockRejectedValue(new Error('Thread not found'));
 
-      const result = await service.getThreadReplies(
-        organizationId,
-        'C123',
-        'invalid',
-      );
+      const result = await service.getThreadReplies(organizationId, 'C123', 'invalid');
 
       expect(result.messages).toEqual([]);
       expect(result.error).toBe('Thread not found');
@@ -378,11 +342,7 @@ describe('SlackInternalService', () => {
     it('sends message successfully', async () => {
       slackApi.sendMessage.mockResolvedValue('1234567890.123456');
 
-      const result = await service.sendMessage(
-        organizationId,
-        'C123',
-        'Hello!',
-      );
+      const result = await service.sendMessage(organizationId, 'C123', 'Hello!');
 
       expect(result.type).toBe('slack_send_message');
       expect(result.success).toBe(true);
@@ -394,44 +354,26 @@ describe('SlackInternalService', () => {
     it('sends message to thread', async () => {
       slackApi.sendMessage.mockResolvedValue('1234567890.123457');
 
-      await service.sendMessage(
-        organizationId,
-        'C123',
-        'Reply!',
-        '1234567890.123456',
-      );
+      await service.sendMessage(organizationId, 'C123', 'Reply!', '1234567890.123456');
 
-      expect(slackApi.sendMessage).toHaveBeenCalledWith(
-        organizationId,
-        'C123',
-        'Reply!',
-        { threadTs: '1234567890.123456' },
-      );
+      expect(slackApi.sendMessage).toHaveBeenCalledWith(organizationId, 'C123', 'Reply!', {
+        threadTs: '1234567890.123456',
+      });
     });
 
     it('returns error when sending fails', async () => {
       slackApi.sendMessage.mockRejectedValue(new Error('channel_not_found'));
 
-      const result = await service.sendMessage(
-        organizationId,
-        'invalid',
-        'Hello!',
-      );
+      const result = await service.sendMessage(organizationId, 'invalid', 'Hello!');
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe(
-        'Channel not found or bot does not have access.',
-      );
+      expect(result.error).toBe('Channel not found or bot does not have access.');
     });
 
     it('handles null message timestamp', async () => {
       slackApi.sendMessage.mockResolvedValue(null);
 
-      const result = await service.sendMessage(
-        organizationId,
-        'C123',
-        'Hello!',
-      );
+      const result = await service.sendMessage(organizationId, 'C123', 'Hello!');
 
       expect(result.success).toBe(true);
       expect(result.messageTs).toBeUndefined();

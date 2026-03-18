@@ -151,9 +151,7 @@ export class SlackErrorTrackerService {
       if (now - metrics.windowStartTime <= ERROR_WINDOW_MS) {
         totalErrors += metrics.totalErrors;
         workspacesWithErrors++;
-        for (const [category, count] of Object.entries(
-          metrics.errorsByCategory,
-        )) {
+        for (const [category, count] of Object.entries(metrics.errorsByCategory)) {
           errorsByCategory[category as SlackErrorCategory] += count;
         }
       }
@@ -258,10 +256,7 @@ export class SlackErrorTrackerService {
     return 'unknown';
   }
 
-  private isRetryable(
-    category: SlackErrorCategory,
-    _errorCode?: string,
-  ): boolean {
+  private isRetryable(category: SlackErrorCategory, _errorCode?: string): boolean {
     void _errorCode; // Reserved for future retry logic
     switch (category) {
       case 'rate_limit':

@@ -6,10 +6,7 @@ import {
   CHAT_SDK_SUPPORTED_INTERACTIVE_TYPES,
   type SlackWebhookRequestSummary,
 } from './slack-chat-sdk.types';
-import {
-  parseSlackWebhookRequest,
-  toFetchRequest,
-} from './slack-chat-sdk-request';
+import { parseSlackWebhookRequest, toFetchRequest } from './slack-chat-sdk-request';
 import { SlackChatSdkFeatureFlagService } from './slack-chat-sdk-feature-flag.service';
 import { SlackChatSdkRuntimeService } from './slack-chat-sdk-runtime.service';
 import { SlackLegacyWebhookService } from './slack-legacy-webhook.service';
@@ -85,9 +82,7 @@ export class SlackWebhookRouterService {
     response.json(legacyResponse.body);
   }
 
-  private async shouldUseChatSdk(
-    summary: SlackWebhookRequestSummary,
-  ): Promise<boolean> {
+  private async shouldUseChatSdk(summary: SlackWebhookRequestSummary): Promise<boolean> {
     if (!summary.teamId) {
       return false;
     }
@@ -103,10 +98,7 @@ export class SlackWebhookRouterService {
 
     switch (summary.kind) {
       case 'event_callback':
-        return Boolean(
-          summary.eventType &&
-          CHAT_SDK_SUPPORTED_EVENT_TYPES.has(summary.eventType),
-        );
+        return Boolean(summary.eventType && CHAT_SDK_SUPPORTED_EVENT_TYPES.has(summary.eventType));
 
       case 'interactive': {
         const interactiveType =
@@ -114,8 +106,7 @@ export class SlackWebhookRouterService {
             ? summary.payload.type
             : undefined;
         return Boolean(
-          interactiveType &&
-          CHAT_SDK_SUPPORTED_INTERACTIVE_TYPES.has(interactiveType),
+          interactiveType && CHAT_SDK_SUPPORTED_INTERACTIVE_TYPES.has(interactiveType),
         );
       }
 

@@ -26,10 +26,6 @@ import { SlackSignatureVerifierService } from './services/slack-signature-verifi
       useClass: HttpExceptionFilter,
     },
   ],
-  exports: [
-    TokenEncryptionService,
-    PinoLoggerService,
-    SlackSignatureVerifierService,
-  ],
+  exports: [TokenEncryptionService, PinoLoggerService, SlackSignatureVerifierService],
 })
 export class CommonModule {}

@@ -1,10 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MeetingServiceClient } from '../common';
 import { SlackApiService } from './slack-api.service';
-import type {
-  ShareMeetingToSlackInput,
-  ShareMeetingToSlackResult,
-} from './slack.types';
+import type { ShareMeetingToSlackInput, ShareMeetingToSlackResult } from './slack.types';
 
 @Injectable()
 export class SlackShareService {
@@ -46,8 +43,7 @@ export class SlackShareService {
     }
 
     const message =
-      input.messageOverride?.trim() ||
-      this.buildMeetingMessage(meetingResult.meeting);
+      input.messageOverride?.trim() || this.buildMeetingMessage(meetingResult.meeting);
 
     if (!message.trim()) {
       return {
@@ -81,8 +77,7 @@ export class SlackShareService {
         messageId: dmResult?.messageTs,
       };
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Failed to send message';
+      const errorMessage = error instanceof Error ? error.message : 'Failed to send message';
       this.logger.error(
         `Failed sharing meeting ${input.meetingId} to Slack recipient ${recipient.recipientId}: ${errorMessage}`,
       );
@@ -173,9 +168,7 @@ export class SlackShareService {
     };
   }
 
-  private async resolveDefaultChannelId(
-    organizationId: string,
-  ): Promise<string | null> {
+  private async resolveDefaultChannelId(organizationId: string): Promise<string | null> {
     const channels = await this.slackApi.listChannels(organizationId);
     if (channels.length === 0) return null;
 
@@ -228,4 +221,3 @@ export class SlackShareService {
     return lines.join('\n\n');
   }
 }
-

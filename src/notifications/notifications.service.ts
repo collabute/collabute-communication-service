@@ -127,8 +127,7 @@ export class NotificationsService {
       this.logger.log(`Notification sent for task ${taskId}`);
       return this.mapToNotificationResponse(updated);
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
       await this.drizzle.db
         .update(taskNotifications)
@@ -138,10 +137,7 @@ export class NotificationsService {
         })
         .where(eq(taskNotifications.id, notification.id));
 
-      this.logger.error(
-        `Failed to send notification for task ${taskId}`,
-        error,
-      );
+      this.logger.error(`Failed to send notification for task ${taskId}`, error);
       return null;
     }
   }
@@ -173,16 +169,10 @@ export class NotificationsService {
       return this.mapToNotificationResponse(result.notification);
     }
 
-    return this.sendTaskNotification(
-      result.notification.taskId,
-      result.meetingOrgId,
-    );
+    return this.sendTaskNotification(result.notification.taskId, result.meetingOrgId);
   }
 
-  async sendBatchTaskNotifications(
-    taskIds: string[],
-    organizationId: string,
-  ): Promise<number> {
+  async sendBatchTaskNotifications(taskIds: string[], organizationId: string): Promise<number> {
     if (taskIds.length === 0) {
       return 0;
     }
@@ -250,8 +240,7 @@ export class NotificationsService {
 
         notificationsSent++;
       } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : 'Failed to send Slack DM';
+        const errorMessage = error instanceof Error ? error.message : 'Failed to send Slack DM';
         await this.drizzle.db.insert(taskNotifications).values({
           taskId: result.task.id,
           channel: 'SLACK_DM',
@@ -264,10 +253,7 @@ export class NotificationsService {
     return notificationsSent;
   }
 
-  async getNotifications(
-    taskId: string,
-    organizationId: string,
-  ): Promise<NotificationResponse[]> {
+  async getNotifications(taskId: string, organizationId: string): Promise<NotificationResponse[]> {
     const [task] = await this.drizzle.db
       .select({ meetingOrgId: meetings.organizationId })
       .from(tasks)
@@ -402,10 +388,7 @@ export class NotificationsService {
       this.logger.debug(`Queued suggestion generation for task ${taskId}`);
     } catch (error) {
       // Don't fail the notification if suggestion fails
-      this.logger.warn(
-        `Failed to trigger suggestion for task ${taskId}`,
-        error,
-      );
+      this.logger.warn(`Failed to trigger suggestion for task ${taskId}`, error);
     }
   }
 }

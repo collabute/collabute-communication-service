@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AgentStreamEvent } from '../../common/clients/meeting-service.client';
-import type {
-  SlackAgentBackendEvent,
-  SlackAssistantContext,
-} from './slack-chat-sdk.types';
+import type { SlackAgentBackendEvent, SlackAssistantContext } from './slack-chat-sdk.types';
 
 @Injectable()
 export class SlackMeetingStreamMapperService {
@@ -109,46 +106,43 @@ export class SlackMeetingStreamMapperService {
     return titleMap[toolName] ?? toolName;
   }
 
-  getSuggestedPrompts(
-    toolsUsed: string[],
-  ): Array<{ message: string; title: string }> {
+  getSuggestedPrompts(toolsUsed: string[]): Array<{ message: string; title: string }> {
     const lastTool = toolsUsed[toolsUsed.length - 1];
 
-    const promptMap: Record<string, Array<{ message: string; title: string }>> =
-      {
-        createTask: [
-          { message: 'Show my tasks', title: 'My tasks' },
-          { message: 'Create another task', title: 'Create another' },
-        ],
-        getMeetingSummary: [
-          {
-            message: 'What action items came from this meeting?',
-            title: 'Action items',
-          },
-          { message: 'Show other recent meetings', title: 'Other meetings' },
-          { message: 'Create a task from this meeting', title: 'Create task' },
-        ],
-        getMyTasks: [
-          { message: 'Create a new task', title: 'Create task' },
-          { message: 'Show overdue tasks', title: 'Overdue' },
-          { message: 'Show project progress', title: 'Project stats' },
-        ],
-        getRecentMeetings: [
-          {
-            message: 'Summarize the most recent meeting',
-            title: 'Summary',
-          },
-          {
-            message: 'What action items came from meetings?',
-            title: 'Action items',
-          },
-        ],
-        getUpcomingCalendarEvents: [
-          { message: "What's on my calendar tomorrow?", title: 'Tomorrow' },
-          { message: 'Show my schedule for this week', title: 'This week' },
-          { message: 'Show my tasks', title: 'Tasks' },
-        ],
-      };
+    const promptMap: Record<string, Array<{ message: string; title: string }>> = {
+      createTask: [
+        { message: 'Show my tasks', title: 'My tasks' },
+        { message: 'Create another task', title: 'Create another' },
+      ],
+      getMeetingSummary: [
+        {
+          message: 'What action items came from this meeting?',
+          title: 'Action items',
+        },
+        { message: 'Show other recent meetings', title: 'Other meetings' },
+        { message: 'Create a task from this meeting', title: 'Create task' },
+      ],
+      getMyTasks: [
+        { message: 'Create a new task', title: 'Create task' },
+        { message: 'Show overdue tasks', title: 'Overdue' },
+        { message: 'Show project progress', title: 'Project stats' },
+      ],
+      getRecentMeetings: [
+        {
+          message: 'Summarize the most recent meeting',
+          title: 'Summary',
+        },
+        {
+          message: 'What action items came from meetings?',
+          title: 'Action items',
+        },
+      ],
+      getUpcomingCalendarEvents: [
+        { message: "What's on my calendar tomorrow?", title: 'Tomorrow' },
+        { message: 'Show my schedule for this week', title: 'This week' },
+        { message: 'Show my tasks', title: 'Tasks' },
+      ],
+    };
 
     return (
       promptMap[lastTool] ?? [
@@ -175,9 +169,7 @@ export class SlackMeetingStreamMapperService {
       return 'Collabute conversation';
     }
 
-    return normalized.length > 60
-      ? `${normalized.slice(0, 57).trimEnd()}...`
-      : normalized;
+    return normalized.length > 60 ? `${normalized.slice(0, 57).trimEnd()}...` : normalized;
   }
 
   mergeAssistantContext(
@@ -210,9 +202,9 @@ export class SlackMeetingStreamMapperService {
   private isErrorResult(result: unknown): boolean {
     return Boolean(
       result &&
-        typeof result === 'object' &&
-        'error' in result &&
-        typeof (result as { error?: unknown }).error === 'string',
+      typeof result === 'object' &&
+      'error' in result &&
+      typeof (result as { error?: unknown }).error === 'string',
     );
   }
 }

@@ -32,9 +32,7 @@ function extractSlackErrorDetails(error: unknown): string {
   if (error instanceof Error) {
     const slackError = error as SlackApiError;
     const apiError = slackError.data?.error ?? slackError.code;
-    return apiError
-      ? `${slackError.message} (${apiError})`
-      : slackError.message;
+    return apiError ? `${slackError.message} (${apiError})` : slackError.message;
   }
   return 'Unknown Slack API error';
 }
@@ -150,10 +148,8 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'users.list',
-        () => client.users.list({}),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'users.list', () =>
+        client.users.list({}),
       );
 
       if (!result.ok || !result.members) {
@@ -184,9 +180,7 @@ export class SlackApiService {
       }
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to list Slack users: ${errorDetails}`);
-      throw new InternalServerErrorException(
-        `Failed to list Slack users: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to list Slack users: ${errorDetails}`);
     }
   }
 
@@ -196,14 +190,11 @@ export class SlackApiService {
     try {
       let result;
       try {
-        result = await this.executeWithRateLimitAndRetry(
-          workspaceId,
-          'conversations.list',
-          () =>
-            client.conversations.list({
-              types: 'public_channel,private_channel',
-              exclude_archived: true,
-            }),
+        result = await this.executeWithRateLimitAndRetry(workspaceId, 'conversations.list', () =>
+          client.conversations.list({
+            types: 'public_channel,private_channel',
+            exclude_archived: true,
+          }),
         );
       } catch (error) {
         if (!isMissingScopeError(error)) throw error;
@@ -238,9 +229,7 @@ export class SlackApiService {
       }
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to list Slack channels: ${errorDetails}`);
-      throw new InternalServerErrorException(
-        `Failed to list Slack channels: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to list Slack channels: ${errorDetails}`);
     }
   }
 
@@ -257,25 +246,20 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'chat.postMessage',
-        () =>
-          client.chat.postMessage({
-            channel: channelId,
-            text,
-            ...(options?.blocks && { blocks: options.blocks }),
-            ...(options?.threadTs && { thread_ts: options.threadTs }),
-            ...(options?.replyBroadcast && {
-              reply_broadcast: options.replyBroadcast,
-            }),
-          } as Parameters<typeof client.chat.postMessage>[0]),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'chat.postMessage', () =>
+        client.chat.postMessage({
+          channel: channelId,
+          text,
+          ...(options?.blocks && { blocks: options.blocks }),
+          ...(options?.threadTs && { thread_ts: options.threadTs }),
+          ...(options?.replyBroadcast && {
+            reply_broadcast: options.replyBroadcast,
+          }),
+        } as Parameters<typeof client.chat.postMessage>[0]),
       );
 
       if (!result.ok) {
-        throw new BadRequestException(
-          `Slack API rejected message to channel ${channelId}`,
-        );
+        throw new BadRequestException(`Slack API rejected message to channel ${channelId}`);
       }
 
       return result.ts ?? null;
@@ -284,12 +268,8 @@ export class SlackApiService {
         throw error;
       }
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.error(
-        `Failed to send Slack message to ${channelId}: ${errorDetails}`,
-      );
-      throw new InternalServerErrorException(
-        `Failed to send Slack message: ${errorDetails}`,
-      );
+      this.logger.error(`Failed to send Slack message to ${channelId}: ${errorDetails}`);
+      throw new InternalServerErrorException(`Failed to send Slack message: ${errorDetails}`);
     }
   }
 
@@ -327,9 +307,7 @@ export class SlackApiService {
         throw error;
       }
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.error(
-        `Failed to send Slack ephemeral message to ${channelId}: ${errorDetails}`,
-      );
+      this.logger.error(`Failed to send Slack ephemeral message to ${channelId}: ${errorDetails}`);
       throw new InternalServerErrorException(
         `Failed to send Slack ephemeral message: ${errorDetails}`,
       );
@@ -356,30 +334,23 @@ export class SlackApiService {
       );
 
       if (!conversation.ok || !conversation.channel?.id) {
-        throw new BadRequestException(
-          `Failed to open DM channel with user ${slackUserId}`,
-        );
+        throw new BadRequestException(`Failed to open DM channel with user ${slackUserId}`);
       }
 
       const channelId = conversation.channel.id;
 
       // Send message (rate limited)
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'chat.postMessage',
-        () =>
-          client.chat.postMessage({
-            channel: channelId,
-            text,
-            ...(options?.blocks && { blocks: options.blocks }),
-            ...(options?.threadTs && { thread_ts: options.threadTs }),
-          } as Parameters<typeof client.chat.postMessage>[0]),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'chat.postMessage', () =>
+        client.chat.postMessage({
+          channel: channelId,
+          text,
+          ...(options?.blocks && { blocks: options.blocks }),
+          ...(options?.threadTs && { thread_ts: options.threadTs }),
+        } as Parameters<typeof client.chat.postMessage>[0]),
       );
 
       if (!result.ok) {
-        throw new BadRequestException(
-          `Slack API rejected DM to user ${slackUserId}`,
-        );
+        throw new BadRequestException(`Slack API rejected DM to user ${slackUserId}`);
       }
 
       return result.ts ? { channelId, messageTs: result.ts } : null;
@@ -388,26 +359,17 @@ export class SlackApiService {
         throw error;
       }
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.error(
-        `Failed to send Slack DM to ${slackUserId}: ${errorDetails}`,
-      );
-      throw new InternalServerErrorException(
-        `Failed to send Slack DM: ${errorDetails}`,
-      );
+      this.logger.error(`Failed to send Slack DM to ${slackUserId}: ${errorDetails}`);
+      throw new InternalServerErrorException(`Failed to send Slack DM: ${errorDetails}`);
     }
   }
 
-  async getUserInfo(
-    organizationId: string,
-    slackUserId: string,
-  ): Promise<SlackUser | null> {
+  async getUserInfo(organizationId: string, slackUserId: string): Promise<SlackUser | null> {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'users.info',
-        () => client.users.info({ user: slackUserId }),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'users.info', () =>
+        client.users.info({ user: slackUserId }),
       );
 
       if (!result.ok || !result.user) {
@@ -433,9 +395,7 @@ export class SlackApiService {
       };
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.warn(
-        `Failed to get Slack user info for ${slackUserId}: ${errorDetails}`,
-      );
+      this.logger.warn(`Failed to get Slack user info for ${slackUserId}: ${errorDetails}`);
       return null;
     }
   }
@@ -443,10 +403,7 @@ export class SlackApiService {
   /**
    * Look up a Slack user by email address.
    */
-  async lookupUserByEmail(
-    organizationId: string,
-    email: string,
-  ): Promise<SlackUser | null> {
+  async lookupUserByEmail(organizationId: string, email: string): Promise<SlackUser | null> {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
@@ -481,9 +438,7 @@ export class SlackApiService {
       const errorDetails = extractSlackErrorDetails(error);
       // users_not_found is expected when email doesn't exist in workspace
       if (!errorDetails.includes('users_not_found')) {
-        this.logger.warn(
-          `Failed to lookup Slack user by email ${email}: ${errorDetails}`,
-        );
+        this.logger.warn(`Failed to lookup Slack user by email ${email}: ${errorDetails}`);
       }
       return null;
     }
@@ -519,16 +474,11 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'views.open',
-        () =>
-          client.views.open({
-            trigger_id: triggerId,
-            view: view as unknown as Parameters<
-              typeof client.views.open
-            >[0]['view'],
-          }),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'views.open', () =>
+        client.views.open({
+          trigger_id: triggerId,
+          view: view as unknown as Parameters<typeof client.views.open>[0]['view'],
+        }),
       );
 
       if (!result.ok) {
@@ -542,9 +492,7 @@ export class SlackApiService {
       }
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to open Slack modal: ${errorDetails}`);
-      throw new InternalServerErrorException(
-        `Failed to open modal: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to open modal: ${errorDetails}`);
     }
   }
 
@@ -556,16 +504,11 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'views.update',
-        () =>
-          client.views.update({
-            view_id: viewId,
-            view: view as unknown as Parameters<
-              typeof client.views.update
-            >[0]['view'],
-          }),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'views.update', () =>
+        client.views.update({
+          view_id: viewId,
+          view: view as unknown as Parameters<typeof client.views.update>[0]['view'],
+        }),
       );
 
       if (!result.ok) {
@@ -577,15 +520,11 @@ export class SlackApiService {
       }
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to update Slack modal: ${errorDetails}`);
-      throw new InternalServerErrorException(
-        `Failed to update modal: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to update modal: ${errorDetails}`);
     }
   }
 
-  async getClientForTeam(
-    teamId: string,
-  ): Promise<{ client: WebClient; workspaceId: string }> {
+  async getClientForTeam(teamId: string): Promise<{ client: WebClient; workspaceId: string }> {
     const [workspace] = await this.drizzle.db
       .select()
       .from(slackWorkspaces)
@@ -630,21 +569,16 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'assistant.threads.setStatus',
-        () =>
-          client.apiCall('assistant.threads.setStatus', {
-            channel_id: channelId,
-            thread_ts: threadTs,
-            status,
-          }),
+      await this.executeWithRateLimitAndRetry(workspaceId, 'assistant.threads.setStatus', () =>
+        client.apiCall('assistant.threads.setStatus', {
+          channel_id: channelId,
+          thread_ts: threadTs,
+          status,
+        }),
       );
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
-      this.logger.error(
-        `Failed to set assistant thread status: ${errorDetails}`,
-      );
+      this.logger.error(`Failed to set assistant thread status: ${errorDetails}`);
       // Non-critical, don't throw
     }
   }
@@ -690,15 +624,12 @@ export class SlackApiService {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
-      await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'assistant.threads.setTitle',
-        () =>
-          client.apiCall('assistant.threads.setTitle', {
-            channel_id: channelId,
-            thread_ts: threadTs,
-            title,
-          }),
+      await this.executeWithRateLimitAndRetry(workspaceId, 'assistant.threads.setTitle', () =>
+        client.apiCall('assistant.threads.setTitle', {
+          channel_id: channelId,
+          thread_ts: threadTs,
+          title,
+        }),
       );
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
@@ -728,9 +659,7 @@ export class SlackApiService {
     channelId: string,
     threadTs?: string,
     limit = 10,
-  ): Promise<
-    Array<{ user?: string; text?: string; ts: string; bot_id?: string }>
-  > {
+  ): Promise<Array<{ user?: string; text?: string; ts: string; bot_id?: string }>> {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
@@ -817,9 +746,7 @@ export class SlackApiService {
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to get conversation messages: ${errorDetails}`);
-      throw new InternalServerErrorException(
-        `Failed to get messages: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to get messages: ${errorDetails}`);
     }
   }
 
@@ -863,9 +790,7 @@ export class SlackApiService {
     } catch (error) {
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to get thread replies: ${errorDetails}`);
-      throw new InternalServerErrorException(
-        `Failed to get thread replies: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to get thread replies: ${errorDetails}`);
     }
   }
 
@@ -934,16 +859,13 @@ export class SlackApiService {
     }
 
     try {
-      const result = await this.executeWithRateLimitAndRetry(
-        workspaceId,
-        'search.messages',
-        () =>
-          client.search.messages({
-            query: searchQuery,
-            count: options?.limit ?? 20,
-            sort: options?.sort ?? 'timestamp',
-            sort_dir: options?.sortDir ?? 'desc',
-          }),
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'search.messages', () =>
+        client.search.messages({
+          query: searchQuery,
+          count: options?.limit ?? 20,
+          sort: options?.sort ?? 'timestamp',
+          sort_dir: options?.sortDir ?? 'desc',
+        }),
       );
 
       if (!result.ok || !result.messages) {
@@ -973,19 +895,14 @@ export class SlackApiService {
       this.logger.error(`Failed to search messages: ${errorDetails}`);
 
       // Check if it's a scope error
-      if (
-        errorDetails.includes('missing_scope') ||
-        errorDetails.includes('not_allowed')
-      ) {
+      if (errorDetails.includes('missing_scope') || errorDetails.includes('not_allowed')) {
         return {
           messages: [],
           total: 0,
         };
       }
 
-      throw new InternalServerErrorException(
-        `Failed to search messages: ${errorDetails}`,
-      );
+      throw new InternalServerErrorException(`Failed to search messages: ${errorDetails}`);
     }
   }
 

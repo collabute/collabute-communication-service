@@ -8,10 +8,9 @@ interface ChatSdkModules {
   slack: SlackAdapterModule;
 }
 
-const dynamicImport = new Function(
-  'specifier',
-  'return import(specifier)',
-) as <T>(specifier: string) => Promise<T>;
+const dynamicImport = new Function('specifier', 'return import(specifier)') as <T>(
+  specifier: string,
+) => Promise<T>;
 
 let modulesPromise: Promise<ChatSdkModules> | null = null;
 

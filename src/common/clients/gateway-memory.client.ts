@@ -48,25 +48,16 @@ export class GatewayMemoryClient {
   private readonly internalKey: string;
 
   constructor(private readonly config: ConfigService) {
-    this.gatewayUrl =
-      this.config.get<string>('GATEWAY_URL') ?? 'http://localhost:8080';
+    this.gatewayUrl = this.config.get<string>('GATEWAY_URL') ?? 'http://localhost:8080';
     this.internalKey = this.config.get<string>('INTERNAL_SERVICE_KEY') ?? '';
   }
 
   /** Fetch memory context for an AI intent */
-  async getMemory(
-    request: MemoryInjectionRequest,
-  ): Promise<MemoryInjectionResponse> {
+  async getMemory(request: MemoryInjectionRequest): Promise<MemoryInjectionResponse> {
     try {
-      return await this.post<MemoryInjectionResponse>(
-        '/internal/context/memory',
-        request,
-      );
+      return await this.post<MemoryInjectionResponse>('/internal/context/memory', request);
     } catch (error) {
-      this.logger.warn(
-        `Memory injection failed for intent=${request.intentType}`,
-        error,
-      );
+      this.logger.warn(`Memory injection failed for intent=${request.intentType}`, error);
       return {
         systemPromptAddendum: '',
         structuredContext: {},
@@ -115,9 +106,7 @@ export class GatewayMemoryClient {
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => 'Unknown error');
-        throw new Error(
-          `Gateway ${path} failed: ${response.status} - ${errorBody}`,
-        );
+        throw new Error(`Gateway ${path} failed: ${response.status} - ${errorBody}`);
       }
 
       return response.json() as Promise<T>;

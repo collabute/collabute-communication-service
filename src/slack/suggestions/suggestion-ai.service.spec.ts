@@ -3,22 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { SuggestionAIService } from './suggestion-ai.service';
 import { AiService } from '../../ai';
 import { SUGGESTION_RULES } from './suggestion-rules';
-import type {
-  TriggerContext,
-  Recipient,
-  AIRefinementInput,
-} from './suggestion.types';
+import type { TriggerContext, Recipient, AIRefinementInput } from './suggestion.types';
 
 describe('SuggestionAIService', () => {
   let service: SuggestionAIService;
   let mockAiService: jest.Mocked<AiService>;
 
-  const createMockConfigService = (
-    config: Record<string, string | undefined>,
-  ) => ({
-    get: jest.fn(
-      (key: string, defaultValue?: string) => config[key] ?? defaultValue,
-    ),
+  const createMockConfigService = (config: Record<string, string | undefined>) => ({
+    get: jest.fn((key: string, defaultValue?: string) => config[key] ?? defaultValue),
   });
 
   const createMockAiService = (available: boolean) => ({
@@ -28,9 +20,7 @@ describe('SuggestionAIService', () => {
 
   beforeEach(async () => {
     const mockConfig = createMockConfigService({});
-    mockAiService = createMockAiService(
-      false,
-    ) as unknown as unknown as jest.Mocked<AiService>;
+    mockAiService = createMockAiService(false) as unknown as unknown as jest.Mocked<AiService>;
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -66,12 +56,8 @@ describe('SuggestionAIService', () => {
   });
 
   describe('refineSuggestion (template fallback)', () => {
-    const meetingRule = SUGGESTION_RULES.find(
-      (r) => r.id === 'meeting-share-summary',
-    )!;
-    const taskRule = SUGGESTION_RULES.find(
-      (r) => r.id === 'task-notify-assignee',
-    )!;
+    const meetingRule = SUGGESTION_RULES.find((r) => r.id === 'meeting-share-summary')!;
+    const taskRule = SUGGESTION_RULES.find((r) => r.id === 'task-notify-assignee')!;
 
     const mockRecipients: Recipient[] = [
       { type: 'channel', id: 'channel-1', name: 'general', slackId: 'C123' },
@@ -144,9 +130,7 @@ describe('SuggestionAIService', () => {
     });
 
     it('generates action items message', async () => {
-      const actionRule = SUGGESTION_RULES.find(
-        (r) => r.id === 'action-items-channel',
-      )!;
+      const actionRule = SUGGESTION_RULES.find((r) => r.id === 'action-items-channel')!;
       const context: TriggerContext = {
         trigger: 'action_items.extracted',
         organizationId: 'org-123',
@@ -178,9 +162,7 @@ describe('SuggestionAIService', () => {
     });
 
     it('generates blocker alert message', async () => {
-      const blockerRule = SUGGESTION_RULES.find(
-        (r) => r.id === 'blocker-alert-manager',
-      )!;
+      const blockerRule = SUGGESTION_RULES.find((r) => r.id === 'blocker-alert-manager')!;
       const context: TriggerContext = {
         trigger: 'blocker.identified',
         organizationId: 'org-123',
@@ -211,9 +193,7 @@ describe('SuggestionAIService', () => {
     });
 
     it('generates decisions announcement message', async () => {
-      const decisionRule = SUGGESTION_RULES.find(
-        (r) => r.id === 'meeting-announce-decisions',
-      )!;
+      const decisionRule = SUGGESTION_RULES.find((r) => r.id === 'meeting-announce-decisions')!;
       const context: TriggerContext = {
         trigger: 'meeting.ended',
         organizationId: 'org-123',
@@ -342,25 +322,19 @@ describe('SuggestionAIService', () => {
       const richResult = await service.refineSuggestion(richInput);
       const minimalResult = await service.refineSuggestion(minimalInput);
 
-      expect(richResult.relevanceScore).toBeGreaterThan(
-        minimalResult.relevanceScore,
-      );
+      expect(richResult.relevanceScore).toBeGreaterThan(minimalResult.relevanceScore);
     });
   });
 
   describe('refineSuggestion (with AI)', () => {
-    const meetingRule = SUGGESTION_RULES.find(
-      (r) => r.id === 'meeting-share-summary',
-    )!;
+    const meetingRule = SUGGESTION_RULES.find((r) => r.id === 'meeting-share-summary')!;
     const mockRecipients: Recipient[] = [
       { type: 'channel', id: 'channel-1', name: 'general', slackId: 'C123' },
     ];
 
     it('uses AI when available and parses response', async () => {
       const mockConfig = createMockConfigService({});
-      const aiServiceAvailable = createMockAiService(
-        true,
-      ) as unknown as jest.Mocked<AiService>;
+      const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
       aiServiceAvailable.generateText.mockResolvedValue(
         JSON.stringify({
           shouldSuggest: true,
@@ -378,8 +352,7 @@ describe('SuggestionAIService', () => {
         ],
       }).compile();
 
-      const aiEnabledService =
-        module.get<SuggestionAIService>(SuggestionAIService);
+      const aiEnabledService = module.get<SuggestionAIService>(SuggestionAIService);
 
       const context: TriggerContext = {
         trigger: 'meeting.ended',
@@ -410,12 +383,8 @@ describe('SuggestionAIService', () => {
 
     it('falls back to template when AI response parsing fails', async () => {
       const mockConfig = createMockConfigService({});
-      const aiServiceAvailable = createMockAiService(
-        true,
-      ) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockResolvedValue(
-        'Invalid JSON response',
-      );
+      const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
+      aiServiceAvailable.generateText.mockResolvedValue('Invalid JSON response');
 
       const module = await Test.createTestingModule({
         providers: [
@@ -425,8 +394,7 @@ describe('SuggestionAIService', () => {
         ],
       }).compile();
 
-      const aiEnabledService =
-        module.get<SuggestionAIService>(SuggestionAIService);
+      const aiEnabledService = module.get<SuggestionAIService>(SuggestionAIService);
 
       const context: TriggerContext = {
         trigger: 'meeting.ended',
@@ -456,12 +424,8 @@ describe('SuggestionAIService', () => {
 
     it('falls back to template when AI throws error', async () => {
       const mockConfig = createMockConfigService({});
-      const aiServiceAvailable = createMockAiService(
-        true,
-      ) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockRejectedValue(
-        new Error('AI service error'),
-      );
+      const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
+      aiServiceAvailable.generateText.mockRejectedValue(new Error('AI service error'));
 
       const module = await Test.createTestingModule({
         providers: [
@@ -471,8 +435,7 @@ describe('SuggestionAIService', () => {
         ],
       }).compile();
 
-      const aiEnabledService =
-        module.get<SuggestionAIService>(SuggestionAIService);
+      const aiEnabledService = module.get<SuggestionAIService>(SuggestionAIService);
 
       const context: TriggerContext = {
         trigger: 'meeting.ended',
