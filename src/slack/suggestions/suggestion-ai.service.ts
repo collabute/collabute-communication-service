@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { AiService, PosthogAnalyticsService } from '../../ai';
+import {
+  COMMUNICATION_ANALYTICS_EVENTS,
+  trackCommunicationEvent,
+} from '../../analytics/collabute-analytics';
 import { GatewayMemoryClient } from '../../common';
 import type {
   AIRefinementInput,
@@ -114,6 +118,30 @@ export class SuggestionAIService {
 
     const traceId = `slack_suggestion_${context.trigger}_${Date.now()}`;
     const startedAt = Date.now();
+    trackCommunicationEvent(this.analytics, {
+      event: COMMUNICATION_ANALYTICS_EVENTS.WORKFLOW_STARTED,
+      distinctId: context.userId,
+      organizationId: context.organizationId,
+      traceId,
+      properties: {
+        workflowType: 'slack_suggestion_ai_refinement',
+        ruleId: rule.id,
+        trigger: context.trigger,
+      },
+    });
+    if (memory.systemPromptAddendum.trim().length > 0) {
+      trackCommunicationEvent(this.analytics, {
+        event: COMMUNICATION_ANALYTICS_EVENTS.PERSONALIZATION_PREFERENCE_APPLIED,
+        distinctId: context.userId,
+        organizationId: context.organizationId,
+        traceId,
+        properties: {
+          workflowType: 'slack_suggestion_ai_refinement',
+          ruleId: rule.id,
+          trigger: context.trigger,
+        },
+      });
+    }
     this.analytics.capture({
       event: 'ai_workflow_started',
       distinctId: context.userId,
@@ -147,6 +175,19 @@ export class SuggestionAIService {
       });
       output = result.output as z.infer<typeof AIRefinementResponseSchema>;
     } catch (error) {
+      trackCommunicationEvent(this.analytics, {
+        event: COMMUNICATION_ANALYTICS_EVENTS.WORKFLOW_FAILED,
+        distinctId: context.userId,
+        organizationId: context.organizationId,
+        traceId,
+        properties: {
+          workflowType: 'slack_suggestion_ai_refinement',
+          ruleId: rule.id,
+          trigger: context.trigger,
+          durationMs: Date.now() - startedAt,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
       this.analytics.capture({
         event: 'ai_workflow_failed',
         distinctId: context.userId,
@@ -168,6 +209,20 @@ export class SuggestionAIService {
     }
 
     const blocks = this.generateBlocks(rule, context, output.message);
+    trackCommunicationEvent(this.analytics, {
+      event: COMMUNICATION_ANALYTICS_EVENTS.WORKFLOW_COMPLETED,
+      distinctId: context.userId,
+      organizationId: context.organizationId,
+      traceId,
+      properties: {
+        workflowType: 'slack_suggestion_ai_refinement',
+        ruleId: rule.id,
+        trigger: context.trigger,
+        durationMs: Date.now() - startedAt,
+        shouldSuggest: output.shouldSuggest,
+        relevanceScore: output.relevanceScore,
+      },
+    });
     this.analytics.capture({
       event: 'ai_workflow_completed',
       distinctId: context.userId,

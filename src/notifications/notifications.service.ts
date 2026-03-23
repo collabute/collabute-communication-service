@@ -6,6 +6,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { desc, eq, inArray } from 'drizzle-orm';
+import { PosthogAnalyticsService } from '../ai';
+import {
+  COMMUNICATION_ANALYTICS_EVENTS,
+  trackCommunicationEvent,
+} from '../analytics/collabute-analytics';
 import {
   DrizzleService,
   meetings,
@@ -29,6 +34,7 @@ export class NotificationsService {
     private readonly drizzle: DrizzleService,
     private readonly slackApi: SlackApiService,
     private readonly inngestService: InngestService,
+    private readonly analytics: PosthogAnalyticsService,
     @Optional() private readonly suggestionService?: SuggestionService,
   ) {}
 
@@ -123,6 +129,18 @@ export class NotificationsService {
         result.assigneeId,
         result.task,
       );
+
+      trackCommunicationEvent(this.analytics, {
+        event: COMMUNICATION_ANALYTICS_EVENTS.NOTIFICATION_ASSIGNMENT_RECEIVED,
+        distinctId: result.assigneeId,
+        organizationId,
+        traceId: `task_assignment_${taskId}_${notification.id}`,
+        properties: {
+          taskId,
+          notificationId: notification.id,
+          slackChannelId: dmResult.channelId,
+        },
+      });
 
       this.logger.log(`Notification sent for task ${taskId}`);
       return this.mapToNotificationResponse(updated);
@@ -236,6 +254,17 @@ export class NotificationsService {
           taskId: result.task.id,
           channel: 'SLACK_DM',
           status: 'SENT',
+        });
+
+        trackCommunicationEvent(this.analytics, {
+          event: COMMUNICATION_ANALYTICS_EVENTS.NOTIFICATION_ASSIGNMENT_RECEIVED,
+          distinctId: result.assigneeId,
+          organizationId,
+          traceId: `task_assignment_${result.task.id}_${dmResult.messageTs}`,
+          properties: {
+            taskId: result.task.id,
+            slackChannelId: dmResult.channelId,
+          },
         });
 
         notificationsSent++;
