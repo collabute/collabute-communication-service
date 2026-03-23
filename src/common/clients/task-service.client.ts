@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  InternalServiceClient,
-  type InternalCallContext,
-} from './internal-service-client';
+import { InternalServiceClient, type InternalCallContext } from './internal-service-client';
 
 export interface Task {
   id: string;
@@ -62,9 +59,7 @@ export class TaskServiceClient {
     private readonly client: InternalServiceClient,
     private readonly configService: ConfigService,
   ) {
-    this.baseUrl =
-      this.configService.get<string>('TASK_SERVICE_URL') ??
-      'http://localhost:3004';
+    this.baseUrl = this.configService.get<string>('TASK_SERVICE_URL') ?? 'http://localhost:3004';
   }
 
   /**
@@ -122,23 +117,17 @@ export class TaskServiceClient {
     task: CreateTaskInput,
   ): Promise<{ type: string; task?: Task; error?: string }> {
     try {
-      const created = await this.client.call<Task>(
-        this.baseUrl,
-        '/external-tasks',
-        ctx,
-        {
-          method: 'POST',
-          body: task,
-        },
-      );
+      const created = await this.client.call<Task>(this.baseUrl, '/external-tasks', ctx, {
+        method: 'POST',
+        body: task,
+      });
       return { type: 'task_created', task: created };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       if (message.includes('not connected') || message.includes('401')) {
         return {
           type: 'task_created',
-          error:
-            'Linear is not connected. Please connect your Linear account in Settings.',
+          error: 'Linear is not connected. Please connect your Linear account in Settings.',
         };
       }
       return { type: 'task_created', error: 'Could not create task' };

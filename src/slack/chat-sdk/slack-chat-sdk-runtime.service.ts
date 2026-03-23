@@ -49,10 +49,7 @@ export class SlackChatSdkRuntimeService implements OnModuleDestroy {
     private readonly tokenEncryption: TokenEncryptionService,
   ) {}
 
-  async handleWebhook(
-    teamId: string,
-    request: Request,
-  ): Promise<globalThis.Response | null> {
+  async handleWebhook(teamId: string, request: Request): Promise<globalThis.Response | null> {
     const runtime = await this.getRuntime(teamId);
     if (!runtime) {
       return null;
@@ -81,11 +78,8 @@ export class SlackChatSdkRuntimeService implements OnModuleDestroy {
     fingerprint: string,
   ): Promise<WorkspaceRuntime> {
     const modules = await loadChatSdkModules();
-    const userName =
-      this.configService.get<string>('SLACK_CHAT_SDK_USER_NAME') ??
-      'collabute';
-    const signingSecret =
-      this.configService.get<string>('SLACK_SIGNING_SECRET') ?? '';
+    const userName = this.configService.get<string>('SLACK_CHAT_SDK_USER_NAME') ?? 'collabute';
+    const signingSecret = this.configService.get<string>('SLACK_SIGNING_SECRET') ?? '';
     const redisUrl = this.configService.get<string>('REDIS_URL');
     if (!redisUrl) {
       throw new Error('REDIS_URL is required for Slack Chat SDK state');
@@ -139,19 +133,15 @@ export class SlackChatSdkRuntimeService implements OnModuleDestroy {
       }
     }
 
-    const runtimePromise = this.createRuntime(workspace, fingerprint).catch(
-      (error) => {
-        this.runtimeCache.delete(teamId);
-        throw error;
-      },
-    );
+    const runtimePromise = this.createRuntime(workspace, fingerprint).catch((error) => {
+      this.runtimeCache.delete(teamId);
+      throw error;
+    });
     this.runtimeCache.set(teamId, runtimePromise);
     return runtimePromise;
   }
 
-  private async getWorkspaceRecord(
-    teamId: string,
-  ): Promise<WorkspaceRecord | null> {
+  private async getWorkspaceRecord(teamId: string): Promise<WorkspaceRecord | null> {
     const [workspace] = await this.drizzle.db
       .select({
         accessToken: slackWorkspaces.accessToken,
@@ -174,40 +164,25 @@ export class SlackChatSdkRuntimeService implements OnModuleDestroy {
     workspace: SlackWorkspaceRef,
   ): void {
     bot.onAssistantThreadStarted(async (event: AssistantThreadStartedEvent) => {
-      await this.agentService.handleAssistantThreadStarted(
+      await this.agentService.handleAssistantThreadStarted(workspace, slackAdapter, event);
+    });
+
+    bot.onAssistantContextChanged(async (event: AssistantContextChangedEvent) => {
+      await this.agentService.handleAssistantContextChanged(
         workspace,
-        slackAdapter,
-        event,
+        event.threadId,
+        event.context,
       );
     });
 
-    bot.onAssistantContextChanged(
-      async (event: AssistantContextChangedEvent) => {
-        await this.agentService.handleAssistantContextChanged(
-          workspace,
-          event.threadId,
-          event.context,
-        );
-      },
-    );
-
     bot.onNewMention(async (thread: Thread, message: Message) => {
-      await this.agentService.handleIncomingMessage(
-        workspace,
-        slackAdapter,
-        thread,
-        message,
-        { subscribe: true },
-      );
+      await this.agentService.handleIncomingMessage(workspace, slackAdapter, thread, message, {
+        subscribe: true,
+      });
     });
 
     bot.onSubscribedMessage(async (thread: Thread, message: Message) => {
-      await this.agentService.handleIncomingMessage(
-        workspace,
-        slackAdapter,
-        thread,
-        message,
-      );
+      await this.agentService.handleIncomingMessage(workspace, slackAdapter, thread, message);
     });
 
     bot.onSlashCommand('/collabute', async (event) => {
@@ -233,9 +208,7 @@ export class SlackChatSdkRuntimeService implements OnModuleDestroy {
         api_app_id: 'chat-sdk',
         event: raw as SlackEventCallback['event'],
         event_id:
-          typeof raw.event_ts === 'string'
-            ? `chat-sdk:${raw.event_ts}`
-            : `chat-sdk:${Date.now()}`,
+          typeof raw.event_ts === 'string' ? `chat-sdk:${raw.event_ts}` : `chat-sdk:${Date.now()}`,
         event_time:
           typeof raw.event_ts === 'string'
             ? parseInt(raw.event_ts.split('.')[0] ?? '0', 10)

@@ -83,10 +83,7 @@ export interface SlackTextObject {
   verbatim?: boolean;
 }
 
-export type SlackElement =
-  | SlackButtonElement
-  | SlackImageElement
-  | SlackOverflowElement;
+export type SlackElement = SlackButtonElement | SlackImageElement | SlackOverflowElement;
 
 export interface SlackButtonElement {
   type: 'button';
@@ -139,5 +136,4 @@ export const COLLABUTE_COMMANDS = {
   HELP: 'help',
 } as const;
 
-export type CollabuteCommand =
-  (typeof COLLABUTE_COMMANDS)[keyof typeof COLLABUTE_COMMANDS];
+export type CollabuteCommand = (typeof COLLABUTE_COMMANDS)[keyof typeof COLLABUTE_COMMANDS];

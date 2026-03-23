@@ -1,12 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { eq, and } from 'drizzle-orm';
-import {
-  DrizzleService,
-  slackIdentities,
-  tasks,
-  slackMessageThreads,
-} from '../database';
+import { DrizzleService, slackIdentities, tasks, slackMessageThreads } from '../database';
 import { SlackApiService } from './slack-api.service';
 import { SlackModalsService } from './slack-modals.service';
 import {
@@ -32,8 +27,7 @@ export class SlackInteractiveService {
     private readonly slackApi: SlackApiService,
     private readonly modals: SlackModalsService,
   ) {
-    this.frontendUrl =
-      this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
+    this.frontendUrl = this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
   }
 
   async handleInteraction(
@@ -60,15 +54,11 @@ export class SlackInteractiveService {
         return;
 
       default:
-        this.logger.warn(
-          `Unknown interaction type: ${(payload as { type: string }).type}`,
-        );
+        this.logger.warn(`Unknown interaction type: ${(payload as { type: string }).type}`);
     }
   }
 
-  private async handleMessageShortcut(
-    payload: SlackMessageShortcut,
-  ): Promise<void> {
+  private async handleMessageShortcut(payload: SlackMessageShortcut): Promise<void> {
     const { callback_id, trigger_id, team, message, channel } = payload;
 
     this.logger.log(`Message shortcut: ${callback_id}`);
@@ -203,9 +193,7 @@ export class SlackInteractiveService {
     // Parse metadata
     let metadata: CreateTaskModalMetadata | null = null;
     try {
-      metadata = view.private_metadata
-        ? JSON.parse(view.private_metadata)
-        : null;
+      metadata = view.private_metadata ? JSON.parse(view.private_metadata) : null;
     } catch {
       this.logger.warn('Failed to parse modal metadata');
     }
@@ -330,9 +318,7 @@ export class SlackInteractiveService {
     const block = values[blockId];
     if (!block) return null;
 
-    const action = block[actionId] as
-      | { selected_option?: { value: string } }
-      | undefined;
+    const action = block[actionId] as { selected_option?: { value: string } } | undefined;
     return action?.selected_option?.value ?? null;
   }
 

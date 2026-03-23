@@ -97,10 +97,7 @@ export class SlackChatSdkAgentService {
       await thread.subscribe();
     }
 
-    const existingState = await this.conversationState.get(
-      workspace.teamId,
-      thread.id,
-    );
+    const existingState = await this.conversationState.get(workspace.teamId, thread.id);
     const decodedThread = slackAdapter.decodeThreadId(thread.id);
     const channelId = decodedThread.channel;
     const threadTs = decodedThread.threadTs;
@@ -160,9 +157,7 @@ export class SlackChatSdkAgentService {
     } catch (error) {
       streamFailed = true;
       this.logger.error('Failed to stream Slack assistant response', error);
-      await thread.post(
-        "I hit an error while processing that request. Please try again.",
-      );
+      await thread.post('I hit an error while processing that request. Please try again.');
     } finally {
       await slackAdapter.setAssistantStatus(channelId, threadTs, '');
     }
@@ -243,11 +238,12 @@ export class SlackChatSdkAgentService {
     toolsUsed: string[];
     workspace: SlackWorkspaceRef;
   }): AsyncIterable<StreamChunk> {
-    const self = this;
+    const backend = this.backend;
+    const mapper = this.mapper;
 
     return {
       async *[Symbol.asyncIterator]() {
-        const backendStream = self.backend.streamConversation({
+        const backendStream = backend.streamConversation({
           assistantContext: params.assistantContext,
           conversationId: params.backendConversationId,
           history: params.history,
@@ -284,13 +280,13 @@ export class SlackChatSdkAgentService {
               await params.slackAdapter.setAssistantStatus(
                 params.channelId,
                 params.threadTs,
-                self.mapper.getStatusForTool(event.name),
+                mapper.getStatusForTool(event.name),
               );
 
               yield {
                 id: event.id,
                 status: 'in_progress',
-                title: self.mapper.getTaskTitle(event.name),
+                title: mapper.getTaskTitle(event.name),
                 type: 'task_update',
               };
               break;
@@ -317,7 +313,7 @@ export class SlackChatSdkAgentService {
                 id: event.id,
                 output: event.output,
                 status: event.ok ? 'complete' : 'error',
-                title: self.mapper.getTaskTitle(pending?.name ?? event.id),
+                title: mapper.getTaskTitle(pending?.name ?? event.id),
                 type: 'task_update',
               };
               break;

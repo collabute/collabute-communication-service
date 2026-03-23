@@ -1,18 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Logger,
-  Param,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  CurrentUser,
-  InternalAuthGuard,
-  Public,
-  type RequestUser,
-} from '../common';
+import { Body, Controller, Get, Logger, Param, Post, UseGuards } from '@nestjs/common';
+import { CurrentUser, InternalAuthGuard, Public, type RequestUser } from '../common';
 import { NotificationsService } from './notifications.service';
 import {
   InternalSendBatchNotificationsSchema,
@@ -77,9 +64,7 @@ export class NotificationsController {
     @Body() input: InternalSendNotificationInput,
   ): Promise<{ notification: NotificationResponse | null }> {
     const validated = InternalSendNotificationSchema.parse(input);
-    this.logger.log(
-      `[Internal] Sending notification for task ${validated.taskId}`,
-    );
+    this.logger.log(`[Internal] Sending notification for task ${validated.taskId}`);
     const notification = await this.notificationsService.sendTaskNotification(
       validated.taskId,
       validated.organizationId,
@@ -93,14 +78,11 @@ export class NotificationsController {
     @Body() input: InternalSendBatchNotificationsInput,
   ): Promise<{ sentCount: number }> {
     const validated = InternalSendBatchNotificationsSchema.parse(input);
-    this.logger.log(
-      `[Internal] Sending batch notifications for ${validated.taskIds.length} tasks`,
+    this.logger.log(`[Internal] Sending batch notifications for ${validated.taskIds.length} tasks`);
+    const sentCount = await this.notificationsService.sendBatchTaskNotifications(
+      validated.taskIds,
+      validated.organizationId,
     );
-    const sentCount =
-      await this.notificationsService.sendBatchTaskNotifications(
-        validated.taskIds,
-        validated.organizationId,
-      );
     return { sentCount };
   }
 }

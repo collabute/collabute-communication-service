@@ -1,9 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../../redis';
-import type {
-  SlackAssistantContext,
-  SlackConversationState,
-} from './slack-chat-sdk.types';
+import type { SlackAssistantContext, SlackConversationState } from './slack-chat-sdk.types';
 
 const CONVERSATION_STATE_TTL_SECONDS = 7 * 24 * 60 * 60;
 
@@ -14,18 +11,13 @@ export class SlackConversationStateService {
 
   constructor(private readonly redis: RedisService) {}
 
-  async get(
-    teamId: string,
-    threadId: string,
-  ): Promise<SlackConversationState | null> {
+  async get(teamId: string, threadId: string): Promise<SlackConversationState | null> {
     if (!this.redis.isAvailable()) {
       return null;
     }
 
     try {
-      return await this.redis.getJSON<SlackConversationState>(
-        this.buildKey(teamId, threadId),
-      );
+      return await this.redis.getJSON<SlackConversationState>(this.buildKey(teamId, threadId));
     } catch (error) {
       this.logger.warn('Failed to read Slack conversation state', error);
       return null;
@@ -37,8 +29,7 @@ export class SlackConversationStateService {
     threadId: string,
     updates: Partial<SlackConversationState>,
   ): Promise<SlackConversationState> {
-    const current =
-      (await this.get(teamId, threadId)) ?? this.createDefaultState();
+    const current = (await this.get(teamId, threadId)) ?? this.createDefaultState();
     const nextState: SlackConversationState = {
       ...current,
       ...updates,

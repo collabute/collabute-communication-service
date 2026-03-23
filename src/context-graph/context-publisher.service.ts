@@ -66,9 +66,7 @@ export class ContextPublisherService {
 
   constructor(private readonly redis: RedisService) {}
 
-  async publishSlackConversation(
-    data: SlackConversationEventData,
-  ): Promise<void> {
+  async publishSlackConversation(data: SlackConversationEventData): Promise<void> {
     await this.publish({
       type: 'slack.conversation.created',
       timestamp: new Date().toISOString(),
@@ -76,9 +74,7 @@ export class ContextPublisherService {
     });
   }
 
-  async publishSlackAgentCompleted(
-    data: SlackAgentCompletedEventData,
-  ): Promise<void> {
+  async publishSlackAgentCompleted(data: SlackAgentCompletedEventData): Promise<void> {
     await this.publish({
       type: 'slack.agent.completed',
       timestamp: new Date().toISOString(),
@@ -86,9 +82,7 @@ export class ContextPublisherService {
     });
   }
 
-  async publishDecisionExtracted(
-    data: DecisionExtractedEventData,
-  ): Promise<void> {
+  async publishDecisionExtracted(data: DecisionExtractedEventData): Promise<void> {
     await this.publish({
       type: 'decision.extracted',
       timestamp: new Date().toISOString(),
@@ -96,11 +90,7 @@ export class ContextPublisherService {
     });
   }
 
-  private async publish(event: {
-    type: string;
-    timestamp: string;
-    data: unknown;
-  }): Promise<void> {
+  private async publish(event: { type: string; timestamp: string; data: unknown }): Promise<void> {
     if (!this.redis.isAvailable()) {
       this.logger.warn('Redis not available - context event not published');
       return;
@@ -111,10 +101,7 @@ export class ContextPublisherService {
       await this.redis.publish(CONTEXT_GRAPH_CHANNEL, payload);
       this.logger.debug(`Published context event: ${event.type}`);
     } catch (error) {
-      this.logger.error(
-        `Failed to publish context event: ${event.type}`,
-        error,
-      );
+      this.logger.error(`Failed to publish context event: ${event.type}`, error);
     }
   }
 }

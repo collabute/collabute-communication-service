@@ -51,9 +51,7 @@ describe('InternalServiceGuard', () => {
       });
 
       expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
-      expect(() => guard.canActivate(context)).toThrow(
-        'Invalid service authentication',
-      );
+      expect(() => guard.canActivate(context)).toThrow('Invalid service authentication');
     });
 
     it('throws UnauthorizedException when service key is invalid', () => {
@@ -63,9 +61,7 @@ describe('InternalServiceGuard', () => {
       });
 
       expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
-      expect(() => guard.canActivate(context)).toThrow(
-        'Invalid service authentication',
-      );
+      expect(() => guard.canActivate(context)).toThrow('Invalid service authentication');
     });
 
     it('throws UnauthorizedException when organization ID is missing', () => {
@@ -74,9 +70,7 @@ describe('InternalServiceGuard', () => {
       });
 
       expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
-      expect(() => guard.canActivate(context)).toThrow(
-        'Missing organization identification',
-      );
+      expect(() => guard.canActivate(context)).toThrow('Missing organization identification');
     });
 
     it('throws UnauthorizedException when both headers are missing', () => {

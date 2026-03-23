@@ -1,12 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { eq, and } from 'drizzle-orm';
 import { getDb, schema } from '../../inngest/db';
-import type {
-  Recipient,
-  RecipientHint,
-  TriggerContext,
-  ParticipantInfo,
-} from './suggestion.types';
+import type { Recipient, RecipientHint, TriggerContext, ParticipantInfo } from './suggestion.types';
 
 const { slackIdentities, slackWorkspaces, slackChannels } = schema;
 
@@ -17,10 +12,7 @@ export class RecipientResolverService {
   /**
    * Resolve recipients based on hint strategy and context
    */
-  async resolveRecipients(
-    hint: RecipientHint,
-    context: TriggerContext,
-  ): Promise<Recipient[]> {
+  async resolveRecipients(hint: RecipientHint, context: TriggerContext): Promise<Recipient[]> {
     const { strategy } = hint;
 
     this.logger.debug(
@@ -60,10 +52,7 @@ export class RecipientResolverService {
       return [];
     }
 
-    const slackUser = await this.getUserSlackIdentity(
-      assigneeId,
-      context.organizationId,
-    );
+    const slackUser = await this.getUserSlackIdentity(assigneeId, context.organizationId);
 
     if (slackUser) {
       return [
@@ -89,9 +78,7 @@ export class RecipientResolverService {
   /**
    * Resolve meeting participants to Slack identities
    */
-  private async resolveParticipants(
-    context: TriggerContext,
-  ): Promise<Recipient[]> {
+  private async resolveParticipants(context: TriggerContext): Promise<Recipient[]> {
     const { participants } = context.metadata;
 
     if (!participants || participants.length === 0) {
@@ -104,10 +91,7 @@ export class RecipientResolverService {
     for (const participant of participants) {
       if (!participant.wasPresent) continue; // Skip absent participants
 
-      const slackUser = await this.getUserSlackIdentity(
-        participant.userId,
-        context.organizationId,
-      );
+      const slackUser = await this.getUserSlackIdentity(participant.userId, context.organizationId);
 
       recipients.push({
         type: 'user',
@@ -123,9 +107,7 @@ export class RecipientResolverService {
   /**
    * Resolve people who were mentioned but absent
    */
-  private async resolveMentioned(
-    context: TriggerContext,
-  ): Promise<Recipient[]> {
+  private async resolveMentioned(context: TriggerContext): Promise<Recipient[]> {
     const { participants, absentMentioned } = context.metadata;
 
     if (!absentMentioned || absentMentioned.length === 0) {
@@ -136,17 +118,13 @@ export class RecipientResolverService {
     // Find absent mentioned users from participants list
     const absentParticipants =
       participants?.filter(
-        (p: ParticipantInfo) =>
-          !p.wasPresent && absentMentioned.includes(p.name),
+        (p: ParticipantInfo) => !p.wasPresent && absentMentioned.includes(p.name),
       ) ?? [];
 
     const recipients: Recipient[] = [];
 
     for (const participant of absentParticipants) {
-      const slackUser = await this.getUserSlackIdentity(
-        participant.userId,
-        context.organizationId,
-      );
+      const slackUser = await this.getUserSlackIdentity(participant.userId, context.organizationId);
 
       recipients.push({
         type: 'user',
@@ -169,13 +147,9 @@ export class RecipientResolverService {
     const { relevantChannels } = context.metadata;
 
     // Try to find a relevant channel from context
-    const preferredChannel =
-      relevantChannels?.[0] ?? fallbackChannel ?? 'general';
+    const preferredChannel = relevantChannels?.[0] ?? fallbackChannel ?? 'general';
 
-    const channel = await this.findChannel(
-      preferredChannel,
-      context.organizationId,
-    );
+    const channel = await this.findChannel(preferredChannel, context.organizationId);
 
     if (channel) {
       return [
@@ -190,10 +164,7 @@ export class RecipientResolverService {
 
     // Try fallback channel if different
     if (fallbackChannel && fallbackChannel !== preferredChannel) {
-      const fallback = await this.findChannel(
-        fallbackChannel,
-        context.organizationId,
-      );
+      const fallback = await this.findChannel(fallbackChannel, context.organizationId);
 
       if (fallback) {
         return [
@@ -226,10 +197,7 @@ export class RecipientResolverService {
     // If escalation path provided, use first manager
     if (escalationPath && escalationPath.length > 0) {
       const managerId = escalationPath[0];
-      const slackUser = await this.getUserSlackIdentity(
-        managerId,
-        context.organizationId,
-      );
+      const slackUser = await this.getUserSlackIdentity(managerId, context.organizationId);
 
       return [
         {
@@ -242,16 +210,10 @@ export class RecipientResolverService {
     }
 
     // Try to find user's manager from org membership
-    const manager = await this.findUserManager(
-      context.userId,
-      context.organizationId,
-    );
+    const manager = await this.findUserManager(context.userId, context.organizationId);
 
     if (manager) {
-      const slackUser = await this.getUserSlackIdentity(
-        manager.userId,
-        context.organizationId,
-      );
+      const slackUser = await this.getUserSlackIdentity(manager.userId, context.organizationId);
 
       return [
         {
@@ -302,10 +264,7 @@ export class RecipientResolverService {
         slackUsername: identity.slackUsername,
       };
     } catch (error) {
-      this.logger.error(
-        `Failed to get Slack identity for user ${userId}`,
-        error,
-      );
+      this.logger.error(`Failed to get Slack identity for user ${userId}`, error);
       return null;
     }
   }
@@ -379,10 +338,7 @@ export class RecipientResolverService {
       }
 
       if (recipient.type === 'user') {
-        const slackUser = await this.getUserSlackIdentity(
-          recipient.id,
-          organizationId,
-        );
+        const slackUser = await this.getUserSlackIdentity(recipient.id, organizationId);
         enriched.push({
           ...recipient,
           slackId: slackUser?.slackUserId,

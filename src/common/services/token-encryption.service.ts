@@ -12,23 +12,17 @@ export class TokenEncryptionService {
   private readonly logger = new Logger(TokenEncryptionService.name);
   private readonly key: Buffer | null;
 
-  constructor(
-    @Inject(ConfigService) private readonly configService: ConfigService,
-  ) {
+  constructor(@Inject(ConfigService) private readonly configService: ConfigService) {
     const keyBase64 = this.configService.get<string>('TOKEN_ENCRYPTION_KEY');
 
     if (keyBase64) {
       this.key = Buffer.from(keyBase64, 'base64');
       if (this.key.length !== 32) {
-        throw new Error(
-          'TOKEN_ENCRYPTION_KEY must be 32 bytes (256 bits) base64-encoded',
-        );
+        throw new Error('TOKEN_ENCRYPTION_KEY must be 32 bytes (256 bits) base64-encoded');
       }
     } else {
       this.key = null;
-      this.logger.warn(
-        'No TOKEN_ENCRYPTION_KEY set. OAuth tokens will be stored in plaintext.',
-      );
+      this.logger.warn('No TOKEN_ENCRYPTION_KEY set. OAuth tokens will be stored in plaintext.');
     }
   }
 
@@ -40,10 +34,7 @@ export class TokenEncryptionService {
     const iv = randomBytes(IV_LENGTH);
     const cipher = createCipheriv(ALGORITHM, this.key, iv);
 
-    const encrypted = Buffer.concat([
-      cipher.update(plaintext, 'utf8'),
-      cipher.final(),
-    ]);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
 
     const authTag = cipher.getAuthTag();
     const result = Buffer.concat([iv, encrypted, authTag]);
@@ -60,10 +51,7 @@ export class TokenEncryptionService {
       return ciphertext;
     }
 
-    const data = Buffer.from(
-      ciphertext.slice(ENCRYPTED_PREFIX.length),
-      'base64',
-    );
+    const data = Buffer.from(ciphertext.slice(ENCRYPTED_PREFIX.length), 'base64');
 
     if (data.length < IV_LENGTH + AUTH_TAG_LENGTH) {
       throw new Error('Invalid encrypted token: too short');
@@ -76,10 +64,7 @@ export class TokenEncryptionService {
     const decipher = createDecipheriv(ALGORITHM, this.key, iv);
     decipher.setAuthTag(authTag);
 
-    const decrypted = Buffer.concat([
-      decipher.update(encrypted),
-      decipher.final(),
-    ]);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
 
     return decrypted.toString('utf8');
   }

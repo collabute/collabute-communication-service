@@ -26,9 +26,7 @@ import { SlackPrincipalResolverService } from './slack-principal-resolver.servic
 
 describe('SlackPrincipalResolverService', () => {
   const createSelectChain = (results: unknown[][]) => {
-    const limit = jest
-      .fn()
-      .mockImplementation(() => Promise.resolve(results.shift() ?? []));
+    const limit = jest.fn().mockImplementation(() => Promise.resolve(results.shift() ?? []));
     const chain: {
       innerJoin: jest.Mock;
       limit: jest.Mock;
@@ -75,10 +73,7 @@ describe('SlackPrincipalResolverService', () => {
       getUserInfo: jest.fn(),
     };
 
-    const service = new SlackPrincipalResolverService(
-      drizzle as never,
-      slackApi as never,
-    );
+    const service = new SlackPrincipalResolverService(drizzle as never, slackApi as never);
     const result = await service.resolvePrincipal('T123', 'U123');
 
     expect(result).toEqual({
@@ -135,10 +130,7 @@ describe('SlackPrincipalResolverService', () => {
       }),
     };
 
-    const service = new SlackPrincipalResolverService(
-      drizzle as never,
-      slackApi as never,
-    );
+    const service = new SlackPrincipalResolverService(drizzle as never, slackApi as never);
     const result = await service.resolvePrincipal('T123', 'U123');
 
     expect(result).toEqual({
@@ -194,10 +186,7 @@ describe('SlackPrincipalResolverService', () => {
       }),
     };
 
-    const service = new SlackPrincipalResolverService(
-      drizzle as never,
-      slackApi as never,
-    );
+    const service = new SlackPrincipalResolverService(drizzle as never, slackApi as never);
     const result = await service.resolvePrincipal('T123', 'U123');
 
     expect(result).toEqual({

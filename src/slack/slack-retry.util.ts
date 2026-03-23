@@ -77,10 +77,7 @@ export function getRetryAfter(error: unknown): number | null {
   const slackError = error as SlackApiError;
 
   // Check for rate_limited error with retry_after
-  if (
-    slackError.data?.error === 'rate_limited' &&
-    slackError.data.retry_after
-  ) {
+  if (slackError.data?.error === 'rate_limited' && slackError.data.retry_after) {
     return slackError.data.retry_after;
   }
 
@@ -92,8 +89,7 @@ export function calculateBackoff(
   config: RetryConfig = DEFAULT_RETRY_CONFIG,
 ): number {
   // Exponential backoff with jitter
-  const exponentialDelay =
-    config.baseDelayMs * Math.pow(config.backoffMultiplier, attempt - 1);
+  const exponentialDelay = config.baseDelayMs * Math.pow(config.backoffMultiplier, attempt - 1);
   const jitter = Math.random() * 0.3 * exponentialDelay; // 0-30% jitter
   const delay = Math.min(exponentialDelay + jitter, config.maxDelayMs);
 
@@ -123,9 +119,7 @@ export async function withRetry<T>(
 
       // Check if we should retry
       if (!isRetryableError(error)) {
-        logger.debug(
-          `${operationName} failed with non-retryable error: ${lastError.message}`,
-        );
+        logger.debug(`${operationName} failed with non-retryable error: ${lastError.message}`);
         throw lastError;
       }
 

@@ -27,11 +27,9 @@ export class SlackOAuthService {
     private readonly tokenEncryption: TokenEncryptionService,
   ) {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
-    this.clientSecret =
-      this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
+    this.clientSecret = this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
     // Slack OAuth callback must always use an explicitly configured public URL.
-    this.redirectUri =
-      this.configService.get<string>('SLACK_REDIRECT_URI') ?? '';
+    this.redirectUri = this.configService.get<string>('SLACK_REDIRECT_URI') ?? '';
   }
 
   getInstallUrl(organizationId: string): string {
@@ -122,13 +120,8 @@ export class SlackOAuthService {
       .where(eq(slackWorkspaces.teamId, data.team.id))
       .limit(1);
 
-    if (
-      existingWorkspace &&
-      existingWorkspace.organizationId !== organizationId
-    ) {
-      throw new BadRequestException(
-        'Slack workspace already connected to another organization',
-      );
+    if (existingWorkspace && existingWorkspace.organizationId !== organizationId) {
+      throw new BadRequestException('Slack workspace already connected to another organization');
     }
 
     const encryptedToken = this.tokenEncryption.encrypt(data.access_token);
@@ -154,9 +147,7 @@ export class SlackOAuthService {
       });
     }
 
-    this.logger.log(
-      `Slack workspace ${data.team.name} connected to org ${organizationId}`,
-    );
+    this.logger.log(`Slack workspace ${data.team.name} connected to org ${organizationId}`);
   }
 
   async disconnect(organizationId: string): Promise<void> {
@@ -187,13 +178,9 @@ export class SlackOAuthService {
       .delete(slackIdentities)
       .where(eq(slackIdentities.workspaceId, workspace.id));
 
-    await this.drizzle.db
-      .delete(slackChannels)
-      .where(eq(slackChannels.workspaceId, workspace.id));
+    await this.drizzle.db.delete(slackChannels).where(eq(slackChannels.workspaceId, workspace.id));
 
-    await this.drizzle.db
-      .delete(slackWorkspaces)
-      .where(eq(slackWorkspaces.id, workspace.id));
+    await this.drizzle.db.delete(slackWorkspaces).where(eq(slackWorkspaces.id, workspace.id));
 
     this.logger.log(`Slack workspace disconnected from org ${organizationId}`);
   }

@@ -1,9 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  InternalServiceClient,
-  type InternalCallContext,
-} from './internal-service-client';
+import { InternalServiceClient, type InternalCallContext } from './internal-service-client';
 
 /**
  * Stream events from Meeting Service agent-stream endpoint
@@ -80,9 +77,7 @@ export class MeetingServiceClient {
     private readonly client: InternalServiceClient,
     private readonly configService: ConfigService,
   ) {
-    this.baseUrl =
-      this.configService.get<string>('MEETING_SERVICE_URL') ??
-      'http://localhost:3001';
+    this.baseUrl = this.configService.get<string>('MEETING_SERVICE_URL') ?? 'http://localhost:3001';
     this.serviceKey = this.configService.get<string>('INTERNAL_SERVICE_KEY');
   }
 
@@ -98,9 +93,7 @@ export class MeetingServiceClient {
   ): AsyncGenerator<AgentStreamEvent> {
     const url = `${this.baseUrl}/chat/agent-stream`;
 
-    this.logger.debug(
-      `Starting agent stream: conversationId=${conversationId ?? 'new'}`,
-    );
+    this.logger.debug(`Starting agent stream: conversationId=${conversationId ?? 'new'}`);
 
     try {
       const response = await fetch(url, {
@@ -186,9 +179,7 @@ export class MeetingServiceClient {
         {
           query: {
             timeMin: new Date().toISOString(),
-            timeMax: new Date(
-              Date.now() + hoursAhead * 60 * 60 * 1000,
-            ).toISOString(),
+            timeMax: new Date(Date.now() + hoursAhead * 60 * 60 * 1000).toISOString(),
           },
         },
       );
@@ -261,11 +252,7 @@ export class MeetingServiceClient {
   ): Promise<{ type: string; meeting: MeetingSummary | null; error?: string }> {
     try {
       const path = meetingId ? `/meetings/${meetingId}` : '/meetings/recent';
-      const meeting = await this.client.call<MeetingSummary>(
-        this.baseUrl,
-        path,
-        ctx,
-      );
+      const meeting = await this.client.call<MeetingSummary>(this.baseUrl, path, ctx);
       return { type: 'meeting_summary', meeting };
     } catch {
       return {
@@ -303,8 +290,7 @@ export class MeetingServiceClient {
         return {
           type: 'emails',
           emails: [],
-          error:
-            'Gmail is not connected. Please connect your Gmail account in Settings.',
+          error: 'Gmail is not connected. Please connect your Gmail account in Settings.',
         };
       }
       return { type: 'emails', emails: [], error: 'Could not search emails' };

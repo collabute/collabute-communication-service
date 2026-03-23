@@ -73,9 +73,7 @@ describe('SuggestionRulesService', () => {
       };
       const result = service.validateContext(context);
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain(
-        'actionItems required for action_items.extracted trigger',
-      );
+      expect(result.errors).toContain('actionItems required for action_items.extracted trigger');
     });
 
     it('validates blocker.identified requires blockerDescription', () => {
@@ -87,9 +85,7 @@ describe('SuggestionRulesService', () => {
       };
       const result = service.validateContext(context);
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain(
-        'blockerDescription required for blocker.identified trigger',
-      );
+      expect(result.errors).toContain('blockerDescription required for blocker.identified trigger');
     });
   });
 
@@ -182,9 +178,7 @@ describe('SuggestionRulesService', () => {
 
     it('returns empty array for unknown trigger', () => {
       // Cast to bypass type checking for testing invalid input
-      const rules = service.getRulesForTrigger(
-        'unknown.trigger' as SuggestionTrigger,
-      );
+      const rules = service.getRulesForTrigger('unknown.trigger' as SuggestionTrigger);
       expect(rules).toHaveLength(0);
     });
   });

@@ -58,14 +58,8 @@ export class SlackAgentService {
    * Handle assistant_thread_started event
    * User opened a DM with the bot from Agents & AI Apps section
    */
-  async handleThreadStarted(
-    teamId: string,
-    userId: string,
-    channelId: string,
-  ): Promise<void> {
-    this.logger.log(
-      `Assistant thread started: user=${userId}, channel=${channelId}`,
-    );
+  async handleThreadStarted(teamId: string, userId: string, channelId: string): Promise<void> {
+    this.logger.log(`Assistant thread started: user=${userId}, channel=${channelId}`);
 
     const workspace = await this.slackApi.getWorkspaceByTeamId(teamId);
     if (!workspace) {
@@ -98,9 +92,7 @@ export class SlackAgentService {
   async handleDirectMessage(context: AssistantMessageContext): Promise<void> {
     const { teamId, channelId, userId, text, threadTs, eventTs } = context;
 
-    this.logger.log(
-      `Agent message: user=${userId}, text="${text.slice(0, 50)}..."`,
-    );
+    this.logger.log(`Agent message: user=${userId}, text="${text.slice(0, 50)}..."`);
 
     const workspace = await this.slackApi.getWorkspaceByTeamId(teamId);
     if (!workspace) {
@@ -121,11 +113,7 @@ export class SlackAgentService {
       );
 
       // 2. Get conversation history for context
-      const history = await this.getConversationHistory(
-        organizationId,
-        channelId,
-        messageThreadTs,
-      );
+      const history = await this.getConversationHistory(organizationId, channelId, messageThreadTs);
 
       // 3. Process message by delegating to Meeting Service
       await this.processMessage({
@@ -141,12 +129,7 @@ export class SlackAgentService {
       this.logger.error('Failed to handle agent message', error);
 
       // Clear status and send error message
-      await this.slackApi.setAssistantThreadStatus(
-        organizationId,
-        channelId,
-        messageThreadTs,
-        '',
-      );
+      await this.slackApi.setAssistantThreadStatus(organizationId, channelId, messageThreadTs, '');
 
       await this.slackApi.sendMessage(
         organizationId,
@@ -161,24 +144,13 @@ export class SlackAgentService {
    * Process message by delegating to Meeting Service AI
    */
   private async processMessage(data: ProcessMessageData): Promise<void> {
-    const {
-      organizationId,
-      channelId,
-      messageThreadTs,
-      userId,
-      slackUserId,
-      text,
-      history,
-    } = data;
+    const { organizationId, channelId, messageThreadTs, userId, slackUserId, text, history } = data;
 
     // Track start time for duration calculation
     const startTime = Date.now();
 
     // Get user email for context
-    const userInfo = await this.slackApi.getUserInfo(
-      organizationId,
-      slackUserId,
-    );
+    const userInfo = await this.slackApi.getUserInfo(organizationId, slackUserId);
     const userEmail = userInfo?.email;
 
     // Get or create conversation ID for this thread
@@ -212,12 +184,7 @@ export class SlackAgentService {
 
     try {
       // Stream from Meeting Service
-      const stream = this.meetingClient.streamAgentChat(
-        ctx,
-        text,
-        apiHistory,
-        conversationId,
-      );
+      const stream = this.meetingClient.streamAgentChat(ctx, text, apiHistory, conversationId);
 
       for await (const event of stream) {
         // Track tool calls for audit trail
@@ -258,33 +225,18 @@ export class SlackAgentService {
         // Update conversation ID if Meeting Service returns a new one
         if (event.type === 'done' && event.content) {
           conversationId = event.content;
-          await this.saveConversationId(
-            organizationId,
-            channelId,
-            messageThreadTs,
-            event.content,
-          );
+          await this.saveConversationId(organizationId, channelId, messageThreadTs, event.content);
         }
       }
 
       // Clear status
-      await this.slackApi.setAssistantThreadStatus(
-        organizationId,
-        channelId,
-        messageThreadTs,
-        '',
-      );
+      await this.slackApi.setAssistantThreadStatus(organizationId, channelId, messageThreadTs, '');
 
       // Send response if we have one
       if (fullResponse.trim()) {
-        await this.slackApi.sendMessage(
-          organizationId,
-          channelId,
-          fullResponse,
-          {
-            threadTs: messageThreadTs,
-          },
-        );
+        await this.slackApi.sendMessage(organizationId, channelId, fullResponse, {
+          threadTs: messageThreadTs,
+        });
       }
 
       // Set contextual follow-up prompts
@@ -341,10 +293,7 @@ export class SlackAgentService {
             messageThreadTs,
             status,
           );
-          this.logger.debug(
-            `Tool call: ${event.toolCall.name}`,
-            event.toolCall.arguments,
-          );
+          this.logger.debug(`Tool call: ${event.toolCall.name}`, event.toolCall.arguments);
         }
         break;
 
@@ -412,9 +361,7 @@ export class SlackAgentService {
     const key = this.buildConversationKey(organizationId, channelId, threadTs);
     try {
       await this.redis.set(key, conversationId, this.CONV_TTL);
-      this.logger.debug(
-        `Saved conversation mapping: ${key} -> ${conversationId}`,
-      );
+      this.logger.debug(`Saved conversation mapping: ${key} -> ${conversationId}`);
     } catch (error) {
       this.logger.warn('Failed to save conversation ID to Redis', error);
     }

@@ -17,10 +17,7 @@ export class InngestController {
 
   @Public()
   @All()
-  async handleInngest(
-    @Req() req: Request,
-    @Res() res: Response,
-  ): Promise<void> {
+  async handleInngest(@Req() req: Request, @Res() res: Response): Promise<void> {
     this.logger.debug(`Inngest ${req.method} request received`);
 
     // Inngest's serve() returns an Express handler

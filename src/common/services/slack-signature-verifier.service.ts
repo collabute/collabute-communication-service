@@ -36,18 +36,12 @@ export class SlackSignatureVerifierService {
   assertValidRequest(request: Request): void {
     const signingSecret = this.getSigningSecret();
     if (!signingSecret) {
-      this.logger.warn(
-        'SLACK_SIGNING_SECRET not configured, rejecting request',
-      );
+      this.logger.warn('SLACK_SIGNING_SECRET not configured, rejecting request');
       throw new UnauthorizedException('Slack integration not configured');
     }
 
-    const signature = request.headers['x-slack-signature'] as
-      | string
-      | undefined;
-    const timestamp = request.headers['x-slack-request-timestamp'] as
-      | string
-      | undefined;
+    const signature = request.headers['x-slack-signature'] as string | undefined;
+    const timestamp = request.headers['x-slack-request-timestamp'] as string | undefined;
 
     if (!signature || !timestamp) {
       this.logger.warn('Missing Slack signature headers');
@@ -58,18 +52,13 @@ export class SlackSignatureVerifierService {
     const currentTime = Math.floor(Date.now() / 1000);
 
     if (Math.abs(currentTime - timestampSeconds) > MAX_TIMESTAMP_AGE_SECONDS) {
-      this.logger.warn(
-        'Slack request timestamp too old, possible replay attack',
-      );
+      this.logger.warn('Slack request timestamp too old, possible replay attack');
       throw new UnauthorizedException('Request timestamp expired');
     }
 
     const bodyString = this.getRequestBodyString(request);
     const signatureBaseString = `${SLACK_SIGNATURE_VERSION}:${timestamp}:${bodyString}`;
-    const expectedSignature = `${SLACK_SIGNATURE_VERSION}=${createHmac(
-      'sha256',
-      signingSecret,
-    )
+    const expectedSignature = `${SLACK_SIGNATURE_VERSION}=${createHmac('sha256', signingSecret)
       .update(signatureBaseString)
       .digest('hex')}`;
 

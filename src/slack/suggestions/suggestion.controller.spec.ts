@@ -50,9 +50,7 @@ describe('SuggestionController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SuggestionController],
-      providers: [
-        { provide: SuggestionService, useValue: mockSuggestionService },
-      ],
+      providers: [{ provide: SuggestionService, useValue: mockSuggestionService }],
     }).compile();
 
     controller = module.get<SuggestionController>(SuggestionController);
@@ -116,15 +114,9 @@ describe('SuggestionController', () => {
 
   describe('getSuggestionsForContext', () => {
     it('returns suggestions for specific context', async () => {
-      suggestionService.getSuggestionsForContext.mockResolvedValue([
-        mockSuggestion,
-      ]);
+      suggestionService.getSuggestionsForContext.mockResolvedValue([mockSuggestion]);
 
-      const result = await controller.getSuggestionsForContext(
-        mockUser,
-        'meeting',
-        'meeting-123',
-      );
+      const result = await controller.getSuggestionsForContext(mockUser, 'meeting', 'meeting-123');
 
       expect(result).toEqual([mockSuggestion]);
       expect(suggestionService.getSuggestionsForContext).toHaveBeenCalledWith(
@@ -142,11 +134,7 @@ describe('SuggestionController', () => {
       } as unknown as RequestUser;
 
       await expect(
-        controller.getSuggestionsForContext(
-          userWithoutOrg,
-          'meeting',
-          'meeting-123',
-        ),
+        controller.getSuggestionsForContext(userWithoutOrg, 'meeting', 'meeting-123'),
       ).rejects.toThrow(BadRequestException);
     });
   });
@@ -158,10 +146,7 @@ describe('SuggestionController', () => {
       const result = await controller.getSuggestion(mockUser, 'suggestion-123');
 
       expect(result).toEqual(mockSuggestion);
-      expect(suggestionService.getSuggestion).toHaveBeenCalledWith(
-        'suggestion-123',
-        'org-123',
-      );
+      expect(suggestionService.getSuggestion).toHaveBeenCalledWith('suggestion-123', 'org-123');
     });
 
     it('throws BadRequestException when user has no organization', async () => {
@@ -170,9 +155,9 @@ describe('SuggestionController', () => {
         organizationId: undefined,
       } as unknown as RequestUser;
 
-      await expect(
-        controller.getSuggestion(userWithoutOrg, 'suggestion-123'),
-      ).rejects.toThrow(BadRequestException);
+      await expect(controller.getSuggestion(userWithoutOrg, 'suggestion-123')).rejects.toThrow(
+        BadRequestException,
+      );
     });
 
     it('propagates NotFoundException from service', async () => {
@@ -180,9 +165,9 @@ describe('SuggestionController', () => {
         new NotFoundException('Suggestion not found'),
       );
 
-      await expect(
-        controller.getSuggestion(mockUser, 'nonexistent'),
-      ).rejects.toThrow(NotFoundException);
+      await expect(controller.getSuggestion(mockUser, 'nonexistent')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -195,17 +180,11 @@ describe('SuggestionController', () => {
       };
       suggestionService.sendSuggestion.mockResolvedValue(sentSuggestion);
 
-      const result = await controller.sendSuggestion(
-        mockUser,
-        'suggestion-123',
-      );
+      const result = await controller.sendSuggestion(mockUser, 'suggestion-123');
 
       expect(result.status).toBe('sent');
       expect(result.actedAt).toBeDefined();
-      expect(suggestionService.sendSuggestion).toHaveBeenCalledWith(
-        'suggestion-123',
-        'org-123',
-      );
+      expect(suggestionService.sendSuggestion).toHaveBeenCalledWith('suggestion-123', 'org-123');
     });
 
     it('throws BadRequestException when user has no organization', async () => {
@@ -214,9 +193,9 @@ describe('SuggestionController', () => {
         organizationId: undefined,
       } as unknown as RequestUser;
 
-      await expect(
-        controller.sendSuggestion(userWithoutOrg, 'suggestion-123'),
-      ).rejects.toThrow(BadRequestException);
+      await expect(controller.sendSuggestion(userWithoutOrg, 'suggestion-123')).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
@@ -229,16 +208,10 @@ describe('SuggestionController', () => {
       };
       suggestionService.skipSuggestion.mockResolvedValue(skippedSuggestion);
 
-      const result = await controller.skipSuggestion(
-        mockUser,
-        'suggestion-123',
-      );
+      const result = await controller.skipSuggestion(mockUser, 'suggestion-123');
 
       expect(result.status).toBe('skipped');
-      expect(suggestionService.skipSuggestion).toHaveBeenCalledWith(
-        'suggestion-123',
-        'org-123',
-      );
+      expect(suggestionService.skipSuggestion).toHaveBeenCalledWith('suggestion-123', 'org-123');
     });
 
     it('throws BadRequestException when user has no organization', async () => {
@@ -247,9 +220,9 @@ describe('SuggestionController', () => {
         organizationId: undefined,
       } as unknown as RequestUser;
 
-      await expect(
-        controller.skipSuggestion(userWithoutOrg, 'suggestion-123'),
-      ).rejects.toThrow(BadRequestException);
+      await expect(controller.skipSuggestion(userWithoutOrg, 'suggestion-123')).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
@@ -262,19 +235,15 @@ describe('SuggestionController', () => {
       };
       suggestionService.editSuggestion.mockResolvedValue(editedSuggestion);
 
-      const result = await controller.editSuggestion(
-        mockUser,
-        'suggestion-123',
-        { message: 'Updated message' },
-      );
+      const result = await controller.editSuggestion(mockUser, 'suggestion-123', {
+        message: 'Updated message',
+      });
 
       expect(result.status).toBe('edited');
       expect(result.message).toBe('Updated message');
-      expect(suggestionService.editSuggestion).toHaveBeenCalledWith(
-        'suggestion-123',
-        'org-123',
-        { message: 'Updated message' },
-      );
+      expect(suggestionService.editSuggestion).toHaveBeenCalledWith('suggestion-123', 'org-123', {
+        message: 'Updated message',
+      });
     });
 
     it('edits suggestion recipient', async () => {
@@ -286,11 +255,10 @@ describe('SuggestionController', () => {
       };
       suggestionService.editSuggestion.mockResolvedValue(editedSuggestion);
 
-      const result = await controller.editSuggestion(
-        mockUser,
-        'suggestion-123',
-        { recipientId: 'C456', recipientName: 'engineering' },
-      );
+      const result = await controller.editSuggestion(mockUser, 'suggestion-123', {
+        recipientId: 'C456',
+        recipientName: 'engineering',
+      });
 
       expect(result.recipientId).toBe('C456');
       expect(result.recipientName).toBe('engineering');

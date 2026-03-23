@@ -1,12 +1,4 @@
-import {
-  Controller,
-  Post,
-  Body,
-  Logger,
-  HttpCode,
-  HttpStatus,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Post, Body, Logger, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
 import { Public, SlackSignatureGuard } from '../common';
 import { SlackCommandsService } from './slack-commands.service';
 import {
@@ -25,9 +17,7 @@ export class SlackCommandsController {
   @Post()
   @HttpCode(HttpStatus.OK)
   @UseGuards(SlackSignatureGuard)
-  async handleCommand(
-    @Body() body: SlackCommandPayload,
-  ): Promise<SlackCommandResponse> {
+  async handleCommand(@Body() body: SlackCommandPayload): Promise<SlackCommandResponse> {
     const parsed = SlackCommandPayloadSchema.safeParse(body);
 
     if (!parsed.success) {

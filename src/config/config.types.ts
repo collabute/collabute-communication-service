@@ -23,10 +23,7 @@ const booleanish = z
 
     const normalized = value.trim().toLowerCase();
     return (
-      normalized === 'true' ||
-      normalized === '1' ||
-      normalized === 'yes' ||
-      normalized === 'on'
+      normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on'
     );
   });
 
@@ -45,9 +42,7 @@ const csvStringArray = z
 export const EnvSchema = z.object({
   // Server
   PORT: z.coerce.number().default(3003),
-  NODE_ENV: z
-    .enum(['development', 'production', 'test'])
-    .default('development'),
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 
   // Database (shared with other services)
   DATABASE_URL: urlString,

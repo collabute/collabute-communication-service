@@ -71,8 +71,7 @@ export const INNGEST_EVENTS = {
   SLACK_PROACTIVE_TRIGGER: 'slack/proactive.trigger',
 } as const;
 
-export type InngestEventName =
-  (typeof INNGEST_EVENTS)[keyof typeof INNGEST_EVENTS];
+export type InngestEventName = (typeof INNGEST_EVENTS)[keyof typeof INNGEST_EVENTS];
 
 // Suggestion event data types
 export interface SuggestionGenerateEventData {

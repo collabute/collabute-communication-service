@@ -38,9 +38,7 @@ export const AssistantThreadContextChangedEventSchema = z.object({
   event_ts: z.string(),
 });
 
-export type AssistantThreadStartedEvent = z.infer<
-  typeof AssistantThreadStartedEventSchema
->;
+export type AssistantThreadStartedEvent = z.infer<typeof AssistantThreadStartedEventSchema>;
 export type AssistantThreadContextChangedEvent = z.infer<
   typeof AssistantThreadContextChangedEventSchema
 >;
@@ -141,10 +139,7 @@ export const DEFAULT_SUGGESTED_PROMPTS: SuggestedPrompt[] = [
   { title: 'Help', message: 'What can you help me with?' },
 ];
 
-export const INTENT_FOLLOW_UP_PROMPTS: Record<
-  AgentIntent['type'],
-  SuggestedPrompt[]
-> = {
+export const INTENT_FOLLOW_UP_PROMPTS: Record<AgentIntent['type'], SuggestedPrompt[]> = {
   meeting_summary: [
     {
       title: 'Action items',

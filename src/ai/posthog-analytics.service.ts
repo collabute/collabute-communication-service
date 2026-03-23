@@ -9,16 +9,11 @@ export class PosthogAnalyticsService implements OnModuleDestroy {
 
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.get<string>('POSTHOG_PROJECT_API_KEY', '');
-    const host = this.configService.get<string>(
-      'POSTHOG_HOST',
-      'https://us.i.posthog.com',
-    );
+    const host = this.configService.get<string>('POSTHOG_HOST', 'https://us.i.posthog.com');
 
     if (!apiKey) {
       this.client = null;
-      this.logger.warn(
-        'POSTHOG_PROJECT_API_KEY not configured - custom analytics disabled',
-      );
+      this.logger.warn('POSTHOG_PROJECT_API_KEY not configured - custom analytics disabled');
       return;
     }
 

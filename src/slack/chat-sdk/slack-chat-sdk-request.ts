@@ -1,10 +1,7 @@
 import type { Request as ExpressRequest } from 'express';
 import type { SlackWebhookRequestSummary } from './slack-chat-sdk.types';
 
-function getHeaderValue(
-  headers: ExpressRequest['headers'],
-  key: string,
-): string | undefined {
+function getHeaderValue(headers: ExpressRequest['headers'], key: string): string | undefined {
   const value = headers[key];
   if (Array.isArray(value)) {
     return value.join(', ');
@@ -36,9 +33,7 @@ export function getRawRequestBody(request: ExpressRequest): Buffer {
           ? value.map((entry) => [key, entry] as [string, string])
           : [[key, value as string] as [string, string]],
       );
-      return Buffer.from(
-        new URLSearchParams(normalized).toString(),
-      );
+      return Buffer.from(new URLSearchParams(normalized).toString());
     }
 
     return Buffer.from(JSON.stringify(request.body));
@@ -48,8 +43,7 @@ export function getRawRequestBody(request: ExpressRequest): Buffer {
 }
 
 export function toFetchRequest(request: ExpressRequest): Request {
-  const protocolHeader =
-    getHeaderValue(request.headers, 'x-forwarded-proto') ?? request.protocol;
+  const protocolHeader = getHeaderValue(request.headers, 'x-forwarded-proto') ?? request.protocol;
   const host = getHeaderValue(request.headers, 'x-forwarded-host') ?? request.get('host');
   const url = `${protocolHeader ?? 'http'}://${host ?? 'localhost'}${request.originalUrl}`;
   const headers = new Headers();
@@ -76,9 +70,7 @@ export function toFetchRequest(request: ExpressRequest): Request {
   });
 }
 
-export function parseSlackWebhookRequest(
-  request: ExpressRequest,
-): SlackWebhookRequestSummary {
+export function parseSlackWebhookRequest(request: ExpressRequest): SlackWebhookRequestSummary {
   const rawBody = getRawRequestBody(request).toString('utf8');
   const contentType = getHeaderValue(request.headers, 'content-type') ?? '';
 
@@ -87,10 +79,7 @@ export function parseSlackWebhookRequest(
 
     if (formFields.payload) {
       try {
-        const payload = JSON.parse(formFields.payload) as Record<
-          string,
-          unknown
-        >;
+        const payload = JSON.parse(formFields.payload) as Record<string, unknown>;
         return {
           contentType,
           formFields,
@@ -133,8 +122,7 @@ export function parseSlackWebhookRequest(
     const payload = JSON.parse(rawBody) as Record<string, unknown>;
     if (payload.type === 'url_verification') {
       return {
-        challenge:
-          typeof payload.challenge === 'string' ? payload.challenge : undefined,
+        challenge: typeof payload.challenge === 'string' ? payload.challenge : undefined,
         contentType,
         kind: 'url_verification',
         payload,

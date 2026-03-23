@@ -6,9 +6,7 @@ export const users = pgTable('user', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),
   name: text('name'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Read-only reference to member table (owned by API Gateway/Auth)
@@ -17,18 +15,14 @@ export const members = pgTable('member', {
   userId: text('user_id').notNull(),
   organizationId: text('organization_id').notNull(),
   role: text('role').notNull().default('member'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Read-only reference to organization table (owned by API Gateway/Auth)
 export const organizations = pgTable('organization', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Read-only reference to tasks table (owned by Tasks Service)
@@ -44,9 +38,7 @@ export const tasks = pgTable(
     priority: taskPriorityEnum('priority').notNull().default('MEDIUM'),
     dueDate: timestamp('due_date', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     meetingId: text('meeting_id').notNull(),
     assigneeId: text('assignee_id'),
     createdById: text('created_by_id'),
@@ -62,7 +54,5 @@ export const meetings = pgTable('meetings', {
   id: text('id').primaryKey(),
   title: text('title'),
   organizationId: text('organization_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

@@ -6,6 +6,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { desc, eq, inArray } from 'drizzle-orm';
+import { PosthogAnalyticsService } from '../ai';
+import {
+  COMMUNICATION_ANALYTICS_EVENTS,
+  trackCommunicationEvent,
+} from '../analytics/collabute-analytics';
 import {
   DrizzleService,
   meetings,
@@ -29,6 +34,7 @@ export class NotificationsService {
     private readonly drizzle: DrizzleService,
     private readonly slackApi: SlackApiService,
     private readonly inngestService: InngestService,
+    private readonly analytics: PosthogAnalyticsService,
     @Optional() private readonly suggestionService?: SuggestionService,
   ) {}
 
@@ -124,11 +130,22 @@ export class NotificationsService {
         result.task,
       );
 
+      trackCommunicationEvent(this.analytics, {
+        event: COMMUNICATION_ANALYTICS_EVENTS.NOTIFICATION_ASSIGNMENT_RECEIVED,
+        distinctId: result.assigneeId,
+        organizationId,
+        traceId: `task_assignment_${taskId}_${notification.id}`,
+        properties: {
+          taskId,
+          notificationId: notification.id,
+          slackChannelId: dmResult.channelId,
+        },
+      });
+
       this.logger.log(`Notification sent for task ${taskId}`);
       return this.mapToNotificationResponse(updated);
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
       await this.drizzle.db
         .update(taskNotifications)
@@ -138,10 +155,7 @@ export class NotificationsService {
         })
         .where(eq(taskNotifications.id, notification.id));
 
-      this.logger.error(
-        `Failed to send notification for task ${taskId}`,
-        error,
-      );
+      this.logger.error(`Failed to send notification for task ${taskId}`, error);
       return null;
     }
   }
@@ -173,16 +187,10 @@ export class NotificationsService {
       return this.mapToNotificationResponse(result.notification);
     }
 
-    return this.sendTaskNotification(
-      result.notification.taskId,
-      result.meetingOrgId,
-    );
+    return this.sendTaskNotification(result.notification.taskId, result.meetingOrgId);
   }
 
-  async sendBatchTaskNotifications(
-    taskIds: string[],
-    organizationId: string,
-  ): Promise<number> {
+  async sendBatchTaskNotifications(taskIds: string[], organizationId: string): Promise<number> {
     if (taskIds.length === 0) {
       return 0;
     }
@@ -248,10 +256,20 @@ export class NotificationsService {
           status: 'SENT',
         });
 
+        trackCommunicationEvent(this.analytics, {
+          event: COMMUNICATION_ANALYTICS_EVENTS.NOTIFICATION_ASSIGNMENT_RECEIVED,
+          distinctId: result.assigneeId,
+          organizationId,
+          traceId: `task_assignment_${result.task.id}_${dmResult.messageTs}`,
+          properties: {
+            taskId: result.task.id,
+            slackChannelId: dmResult.channelId,
+          },
+        });
+
         notificationsSent++;
       } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : 'Failed to send Slack DM';
+        const errorMessage = error instanceof Error ? error.message : 'Failed to send Slack DM';
         await this.drizzle.db.insert(taskNotifications).values({
           taskId: result.task.id,
           channel: 'SLACK_DM',
@@ -264,10 +282,7 @@ export class NotificationsService {
     return notificationsSent;
   }
 
-  async getNotifications(
-    taskId: string,
-    organizationId: string,
-  ): Promise<NotificationResponse[]> {
+  async getNotifications(taskId: string, organizationId: string): Promise<NotificationResponse[]> {
     const [task] = await this.drizzle.db
       .select({ meetingOrgId: meetings.organizationId })
       .from(tasks)
@@ -402,10 +417,7 @@ export class NotificationsService {
       this.logger.debug(`Queued suggestion generation for task ${taskId}`);
     } catch (error) {
       // Don't fail the notification if suggestion fails
-      this.logger.warn(
-        `Failed to trigger suggestion for task ${taskId}`,
-        error,
-      );
+      this.logger.warn(`Failed to trigger suggestion for task ${taskId}`, error);
     }
   }
 }

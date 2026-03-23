@@ -5,11 +5,7 @@ import {
   getRuleById,
   evaluateRules,
 } from './suggestion-rules';
-import type {
-  SuggestionRule,
-  TriggerContext,
-  SuggestionTrigger,
-} from './suggestion.types';
+import type { SuggestionRule, TriggerContext, SuggestionTrigger } from './suggestion.types';
 import { GatewayMemoryClient } from '../../common';
 
 @Injectable()
@@ -57,9 +53,7 @@ export class SuggestionRulesService {
     );
 
     if (matchingRules.length > 0) {
-      this.logger.debug(
-        `Matching rules: ${matchingRules.map((r) => r.id).join(', ')}`,
-      );
+      this.logger.debug(`Matching rules: ${matchingRules.map((r) => r.id).join(', ')}`);
     }
 
     return matchingRules;
@@ -70,9 +64,7 @@ export class SuggestionRulesService {
    * Enriches TriggerContext metadata with org communication preferences
    * and team structure before running rule evaluation.
    */
-  async evaluateRulesWithMemory(
-    context: TriggerContext,
-  ): Promise<SuggestionRule[]> {
+  async evaluateRulesWithMemory(context: TriggerContext): Promise<SuggestionRule[]> {
     try {
       const memory = await this.gatewayMemory.getMemory({
         userId: context.userId,
@@ -80,17 +72,13 @@ export class SuggestionRulesService {
         intentType: 'suggestion_ai',
       });
 
-      const orgCtx = memory.structuredContext?.orgContext as
-        | Record<string, unknown>
-        | undefined;
+      const orgCtx = memory.structuredContext?.orgContext as Record<string, unknown> | undefined;
       if (orgCtx) {
         context.metadata.orgContext = {
           communicationPreferences:
-            (orgCtx.communicationPreferences as Record<string, unknown>) ??
-            undefined,
+            (orgCtx.communicationPreferences as Record<string, unknown>) ?? undefined,
           preferredChannels: (orgCtx.commonTopics as string[]) ?? undefined,
-          teamStructure:
-            (orgCtx.teamPatterns as Record<string, string>) ?? undefined,
+          teamStructure: (orgCtx.teamPatterns as Record<string, string>) ?? undefined,
         };
       }
     } catch (error) {
@@ -156,21 +144,14 @@ export class SuggestionRulesService {
         break;
 
       case 'action_items.extracted':
-        if (
-          !context.metadata.actionItems ||
-          context.metadata.actionItems.length === 0
-        ) {
-          errors.push(
-            'actionItems required for action_items.extracted trigger',
-          );
+        if (!context.metadata.actionItems || context.metadata.actionItems.length === 0) {
+          errors.push('actionItems required for action_items.extracted trigger');
         }
         break;
 
       case 'blocker.identified':
         if (!context.metadata.blockerDescription) {
-          errors.push(
-            'blockerDescription required for blocker.identified trigger',
-          );
+          errors.push('blockerDescription required for blocker.identified trigger');
         }
         break;
 
@@ -210,9 +191,7 @@ export class SuggestionRulesService {
     const replacements: Record<string, string> = {
       '{{assigneeName}}': metadata.assigneeName ?? 'the assignee',
       '{{priority}}': metadata.priority ?? '',
-      '{{count}}': String(
-        metadata.actionItems?.length ?? metadata.decisions?.length ?? 0,
-      ),
+      '{{count}}': String(metadata.actionItems?.length ?? metadata.decisions?.length ?? 0),
       '{{channel}}': metadata.relevantChannels?.[0] ?? 'the team',
       '{{names}}': metadata.absentMentioned?.join(', ') ?? '',
       '{{managerName}}': metadata.escalationPath?.[0] ?? 'your manager',

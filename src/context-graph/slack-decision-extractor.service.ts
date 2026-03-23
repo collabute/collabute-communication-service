@@ -66,12 +66,8 @@ export class SlackDecisionExtractorService {
     private readonly contextPublisher: ContextPublisherService,
     private readonly configService: ConfigService,
   ) {
-    this.gatewayUrl =
-      this.configService.get<string>('API_GATEWAY_URL') ??
-      'http://localhost:3000';
-    this.internalServiceKey = this.configService.get<string>(
-      'INTERNAL_SERVICE_KEY',
-    );
+    this.gatewayUrl = this.configService.get<string>('API_GATEWAY_URL') ?? 'http://localhost:3000';
+    this.internalServiceKey = this.configService.get<string>('INTERNAL_SERVICE_KEY');
   }
 
   /**
@@ -100,11 +96,7 @@ export class SlackDecisionExtractorService {
 
     try {
       // 1. Fetch thread messages
-      const messages = await this.getThreadMessages(
-        organizationId,
-        channelId,
-        threadTs,
-      );
+      const messages = await this.getThreadMessages(organizationId, channelId, threadTs);
 
       if (messages.length < 2) {
         this.logger.debug('Thread too short for decision extraction');
@@ -112,27 +104,19 @@ export class SlackDecisionExtractorService {
       }
 
       // 2. Format messages for AI analysis
-      const formattedThread = this.formatThreadForAnalysis(
-        messages,
-        userMapping,
-      );
+      const formattedThread = this.formatThreadForAnalysis(messages, userMapping);
 
       // 3. Fetch existing decisions for deduplication
-      const existingDecisions =
-        await this.fetchExistingDecisions(organizationId);
+      const existingDecisions = await this.fetchExistingDecisions(organizationId);
 
       // 4. Extract decisions using AI
       const rawDecisions = await this.extractDecisionsWithAI(formattedThread);
 
       // 5. Filter out duplicates
-      const decisions = rawDecisions.filter(
-        (d) => !this.isDuplicateDecision(d, existingDecisions),
-      );
+      const decisions = rawDecisions.filter((d) => !this.isDuplicateDecision(d, existingDecisions));
 
       if (decisions.length < rawDecisions.length) {
-        this.logger.debug(
-          `Filtered ${rawDecisions.length - decisions.length} duplicate decisions`,
-        );
+        this.logger.debug(`Filtered ${rawDecisions.length - decisions.length} duplicate decisions`);
       }
 
       // 6. Publish each decision to context graph
@@ -197,10 +181,7 @@ export class SlackDecisionExtractorService {
   /**
    * Format thread messages for AI analysis
    */
-  private formatThreadForAnalysis(
-    messages: ThreadMessage[],
-    userMapping?: UserMapping[],
-  ): string {
+  private formatThreadForAnalysis(messages: ThreadMessage[], userMapping?: UserMapping[]): string {
     return messages
       .map((m) => {
         const userName = this.resolveUserName(m.user, userMapping);
@@ -212,10 +193,7 @@ export class SlackDecisionExtractorService {
   /**
    * Resolve Slack user ID to display name
    */
-  private resolveUserName(
-    slackUserId: string | undefined,
-    mapping?: UserMapping[],
-  ): string {
+  private resolveUserName(slackUserId: string | undefined, mapping?: UserMapping[]): string {
     if (!slackUserId) return 'Unknown';
 
     const user = mapping?.find((u) => u.slackUserId === slackUserId);
@@ -225,31 +203,26 @@ export class SlackDecisionExtractorService {
   /**
    * Extract decisions using AI (delegates to Gateway/Meeting Service)
    */
-  private async extractDecisionsWithAI(
-    threadContent: string,
-  ): Promise<ExtractedDecision[]> {
+  private async extractDecisionsWithAI(threadContent: string): Promise<ExtractedDecision[]> {
     if (threadContent.length < 50) {
       return [];
     }
 
     try {
       // Call internal API on Gateway for AI extraction
-      const response = await fetch(
-        `${this.gatewayUrl}/internal/context/extract-decisions`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(this.internalServiceKey && {
-              'x-internal-key': this.internalServiceKey,
-            }),
-          },
-          body: JSON.stringify({
-            content: threadContent,
-            sourceType: 'slack',
+      const response = await fetch(`${this.gatewayUrl}/internal/context/extract-decisions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(this.internalServiceKey && {
+            'x-internal-key': this.internalServiceKey,
           }),
         },
-      );
+        body: JSON.stringify({
+          content: threadContent,
+          sourceType: 'slack',
+        }),
+      });
 
       if (!response.ok) {
         this.logger.warn(`Decision extraction API returned ${response.status}`);
@@ -261,9 +234,7 @@ export class SlackDecisionExtractorService {
       };
       return result.decisions ?? [];
     } catch {
-      this.logger.warn(
-        'Failed to call decision extraction API, using local fallback',
-      );
+      this.logger.warn('Failed to call decision extraction API, using local fallback');
       return this.extractDecisionsLocally(threadContent);
     }
   }
@@ -289,9 +260,7 @@ export class SlackDecisionExtractorService {
         const description = match[1].trim();
 
         // Avoid duplicates
-        if (
-          !decisions.some((d) => d.title.toLowerCase() === title.toLowerCase())
-        ) {
+        if (!decisions.some((d) => d.title.toLowerCase() === title.toLowerCase())) {
           decisions.push({
             title,
             description,
@@ -320,42 +289,33 @@ export class SlackDecisionExtractorService {
   /**
    * Fetch existing decisions for deduplication
    */
-  private async fetchExistingDecisions(
-    organizationId: string,
-  ): Promise<ExistingDecision[]> {
+  private async fetchExistingDecisions(organizationId: string): Promise<ExistingDecision[]> {
     if (!this.internalServiceKey) {
       this.logger.debug('Service key not configured, skipping dedup check');
       return [];
     }
 
     try {
-      const response = await fetch(
-        `${this.gatewayUrl}/internal/context/existing-decisions`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-internal-key': this.internalServiceKey,
-          },
-          body: JSON.stringify({
-            organizationId,
-            timeWindowDays: 30,
-            limit: 20,
-          }),
+      const response = await fetch(`${this.gatewayUrl}/internal/context/existing-decisions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-key': this.internalServiceKey,
         },
-      );
+        body: JSON.stringify({
+          organizationId,
+          timeWindowDays: 30,
+          limit: 20,
+        }),
+      });
 
       if (!response.ok) {
-        this.logger.warn(
-          `Failed to fetch existing decisions: ${response.status}`,
-        );
+        this.logger.warn(`Failed to fetch existing decisions: ${response.status}`);
         return [];
       }
 
       const data = (await response.json()) as { decisions: ExistingDecision[] };
-      this.logger.debug(
-        `Fetched ${data.decisions.length} existing decisions for deduplication`,
-      );
+      this.logger.debug(`Fetched ${data.decisions.length} existing decisions for deduplication`);
 
       return data.decisions;
     } catch (error) {
@@ -387,8 +347,7 @@ export class SlackDecisionExtractorService {
       const newWords = new Set(newTitle.split(/\s+/));
       const existingWords = new Set(existingTitle.split(/\s+/));
       const intersection = [...newWords].filter((w) => existingWords.has(w));
-      const similarity =
-        (2 * intersection.length) / (newWords.size + existingWords.size);
+      const similarity = (2 * intersection.length) / (newWords.size + existingWords.size);
 
       if (similarity > 0.7) {
         this.logger.debug(

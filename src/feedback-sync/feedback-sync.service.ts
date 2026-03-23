@@ -80,10 +80,7 @@ export class FeedbackSyncService {
 
     for (const message of messages) {
       try {
-        const result = await this.syncSlackMessageAsFeedback(
-          message,
-          organizationId,
-        );
+        const result = await this.syncSlackMessageAsFeedback(message, organizationId);
         if (result) {
           results.push(result.feedbackId);
         }
@@ -109,14 +106,7 @@ export class FeedbackSyncService {
     channelType: 'im' | 'channel' | 'group',
   ): boolean {
     // Check for feedback-related reactions
-    const feedbackReactions = [
-      'eyes',
-      'memo',
-      'bulb',
-      'thinking_face',
-      'bug',
-      'sparkles',
-    ];
+    const feedbackReactions = ['eyes', 'memo', 'bulb', 'thinking_face', 'bug', 'sparkles'];
     const hasFeedbackReaction = reactions.some(
       (r) => feedbackReactions.includes(r.name) && r.count > 0,
     );
@@ -145,9 +135,7 @@ export class FeedbackSyncService {
     ];
 
     const lowerText = text.toLowerCase();
-    const hasKeyword = feedbackKeywords.some((keyword) =>
-      lowerText.includes(keyword),
-    );
+    const hasKeyword = feedbackKeywords.some((keyword) => lowerText.includes(keyword));
 
     // DMs are more likely to be feedback
     if (channelType === 'im' && hasKeyword) {
@@ -157,9 +145,7 @@ export class FeedbackSyncService {
     // In channels, require stronger signals
     if (channelType === 'channel') {
       // Check for multiple keywords or longer messages with keywords
-      const keywordCount = feedbackKeywords.filter((k) =>
-        lowerText.includes(k),
-      ).length;
+      const keywordCount = feedbackKeywords.filter((k) => lowerText.includes(k)).length;
       if (keywordCount >= 2 || (hasKeyword && text.length > 200)) {
         return true;
       }
@@ -191,10 +177,7 @@ export class FeedbackSyncService {
   /**
    * Trigger feedback processing after sync
    */
-  async triggerFeedbackProcessing(
-    feedbackIds: string[],
-    organizationId: string,
-  ): Promise<void> {
+  async triggerFeedbackProcessing(feedbackIds: string[], organizationId: string): Promise<void> {
     if (feedbackIds.length === 0) {
       return;
     }
@@ -221,9 +204,7 @@ export class FeedbackSyncService {
         },
       );
 
-      this.logger.log(
-        `Triggered processing for ${feedbackIds.length} feedback items`,
-      );
+      this.logger.log(`Triggered processing for ${feedbackIds.length} feedback items`);
     } catch (error) {
       this.logger.error('Failed to trigger feedback processing', error);
     }

@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  CanActivate,
-  ExecutionContext,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
 import type { Request } from 'express';
 import { SlackSignatureVerifierService } from '../services/slack-signature-verifier.service';
 

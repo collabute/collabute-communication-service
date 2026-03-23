@@ -24,8 +24,7 @@ export class InternalServiceClient {
   private readonly timeout = 30000;
 
   constructor(private readonly configService: ConfigService) {
-    this.serviceKey =
-      this.configService.get<string>('INTERNAL_SERVICE_KEY') ?? '';
+    this.serviceKey = this.configService.get<string>('INTERNAL_SERVICE_KEY') ?? '';
   }
 
   async call<T>(
@@ -62,9 +61,7 @@ export class InternalServiceClient {
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
     try {
-      this.logger.debug(
-        `Internal call: ${options?.method ?? 'GET'} ${url.pathname}`,
-      );
+      this.logger.debug(`Internal call: ${options?.method ?? 'GET'} ${url.pathname}`);
 
       const response = await fetch(url.toString(), {
         method: options?.method ?? 'GET',
@@ -77,12 +74,8 @@ export class InternalServiceClient {
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => 'Unknown error');
-        this.logger.error(
-          `Internal call failed: ${response.status} ${errorBody}`,
-        );
-        throw new Error(
-          `Service call failed: ${response.status} - ${errorBody}`,
-        );
+        this.logger.error(`Internal call failed: ${response.status} ${errorBody}`);
+        throw new Error(`Service call failed: ${response.status} - ${errorBody}`);
       }
 
       return response.json() as Promise<T>;

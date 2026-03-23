@@ -322,8 +322,6 @@ export class SlackModalsService {
     // Truncate at word boundary
     const truncated = cleaned.substring(0, 50);
     const lastSpace = truncated.lastIndexOf(' ');
-    return lastSpace > 20
-      ? truncated.substring(0, lastSpace) + '...'
-      : truncated + '...';
+    return lastSpace > 20 ? truncated.substring(0, lastSpace) + '...' : truncated + '...';
   }
 }

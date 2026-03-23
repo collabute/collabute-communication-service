@@ -92,13 +92,11 @@ export class SlackReactionsService {
         reactions?: Array<{ name: string; count: number; users: string[] }>;
       };
 
-      const reactions: SlackReaction[] = (message?.reactions ?? []).map(
-        (reaction) => ({
-          name: reaction.name,
-          count: reaction.count,
-          users: reaction.users,
-        }),
-      );
+      const reactions: SlackReaction[] = (message?.reactions ?? []).map((reaction) => ({
+        name: reaction.name,
+        count: reaction.count,
+        users: reaction.users,
+      }));
 
       return {
         channel,
@@ -117,11 +115,7 @@ export class SlackReactionsService {
     timestamp: string,
     emoji: string,
   ): Promise<boolean> {
-    const { reactions } = await this.getReactions(
-      organizationId,
-      channel,
-      timestamp,
-    );
+    const { reactions } = await this.getReactions(organizationId, channel, timestamp);
     return reactions.some((r) => r.name === emoji);
   }
 }

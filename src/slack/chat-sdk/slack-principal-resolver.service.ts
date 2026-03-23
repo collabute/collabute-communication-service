@@ -1,12 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
-import {
-  DrizzleService,
-  members,
-  slackIdentities,
-  slackWorkspaces,
-  users,
-} from '../../database';
+import { DrizzleService, members, slackIdentities, slackWorkspaces, users } from '../../database';
 import { SlackApiService } from '../slack-api.service';
 import type {
   ResolvedSlackPrincipal,
@@ -23,10 +17,7 @@ export class SlackPrincipalResolverService {
     private readonly slackApi: SlackApiService,
   ) {}
 
-  async resolvePrincipal(
-    teamId: string,
-    slackUserId: string,
-  ): Promise<SlackPrincipalResolution> {
+  async resolvePrincipal(teamId: string, slackUserId: string): Promise<SlackPrincipalResolution> {
     const workspace = await this.getWorkspace(teamId);
     if (!workspace) {
       return {
@@ -44,10 +35,7 @@ export class SlackPrincipalResolverService {
       };
     }
 
-    const slackUser = await this.slackApi.getUserInfo(
-      workspace.organizationId,
-      slackUserId,
-    );
+    const slackUser = await this.slackApi.getUserInfo(workspace.organizationId, slackUserId);
     const email = slackUser?.email?.toLowerCase() ?? null;
 
     if (!email) {
@@ -68,12 +56,7 @@ export class SlackPrincipalResolverService {
       })
       .from(users)
       .innerJoin(members, eq(users.id, members.userId))
-      .where(
-        and(
-          eq(users.email, email),
-          eq(members.organizationId, workspace.organizationId),
-        ),
-      )
+      .where(and(eq(users.email, email), eq(members.organizationId, workspace.organizationId)))
       .limit(1);
 
     if (!platformUser) {

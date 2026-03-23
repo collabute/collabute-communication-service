@@ -45,16 +45,14 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
       strategy: 'mentioned',
     },
     priority: 90,
-    messageTemplate:
-      'These people were mentioned but absent: {{names}}. Notify them?',
+    messageTemplate: 'These people were mentioned but absent: {{names}}. Notify them?',
   },
 
   {
     id: 'meeting-announce-decisions',
     trigger: 'meeting.ended',
     name: 'Announce Decisions',
-    description:
-      'Suggest announcing important decisions to announcements channel',
+    description: 'Suggest announcing important decisions to announcements channel',
     condition: (ctx: TriggerContext) => {
       const { decisions } = ctx.metadata;
       return Boolean(decisions && decisions.length > 0);
@@ -94,17 +92,14 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
     condition: (ctx: TriggerContext) => {
       const { taskTitle, priority } = ctx.metadata;
       // Only suggest for high/urgent priority tasks
-      return Boolean(
-        taskTitle && (priority === 'HIGH' || priority === 'URGENT'),
-      );
+      return Boolean(taskTitle && (priority === 'HIGH' || priority === 'URGENT'));
     },
     suggestionType: 'channel',
     recipientHint: {
       strategy: 'channel',
     },
     priority: 60,
-    messageTemplate:
-      'New {{priority}} priority task created. Share with the team?',
+    messageTemplate: 'New {{priority}} priority task created. Share with the team?',
   },
 
   // Action items suggestions
@@ -135,9 +130,7 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
       const { actionItems } = ctx.metadata;
       // Only if action items have assignees
       return Boolean(
-        actionItems &&
-        actionItems.length > 0 &&
-        actionItems.some((item) => item.assigneeId),
+        actionItems && actionItems.length > 0 && actionItems.some((item) => item.assigneeId),
       );
     },
     suggestionType: 'multi',
@@ -176,10 +169,7 @@ export const SUGGESTION_RULES: SuggestionRule[] = [
       const { answer, relevantChannels } = ctx.metadata;
       // Only suggest if answer is substantial (more than 100 chars)
       return Boolean(
-        answer &&
-        answer.length > 100 &&
-        relevantChannels &&
-        relevantChannels.length > 0,
+        answer && answer.length > 100 && relevantChannels && relevantChannels.length > 0,
       );
     },
     suggestionType: 'channel',

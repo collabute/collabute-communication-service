@@ -77,11 +77,7 @@ export class SlackInternalController {
       throw new BadRequestException('limit must be between 1 and 100');
     }
 
-    return this.slackInternal.getConversations(
-      organizationId,
-      channelId,
-      limit,
-    );
+    return this.slackInternal.getConversations(organizationId, channelId, limit);
   }
 
   /**
@@ -192,12 +188,7 @@ export class SlackInternalController {
       throw new BadRequestException('limit must be between 1 and 200');
     }
 
-    return this.slackInternal.getThreadReplies(
-      organizationId,
-      channelId,
-      threadTs,
-      limit,
-    );
+    return this.slackInternal.getThreadReplies(organizationId, channelId, threadTs, limit);
   }
 
   /**
@@ -239,25 +230,17 @@ export class SlackInternalController {
    * Extract decisions from a Slack thread
    */
   @Post('extract-decisions')
-  async extractDecisions(
-    @Body() body: ExtractDecisionsDto,
-  ): Promise<DecisionExtractionResult> {
+  async extractDecisions(@Body() body: ExtractDecisionsDto): Promise<DecisionExtractionResult> {
     if (!body.organizationId || typeof body.organizationId !== 'string') {
-      throw new BadRequestException(
-        'organizationId is required and must be a string',
-      );
+      throw new BadRequestException('organizationId is required and must be a string');
     }
 
     if (!body.channelId || typeof body.channelId !== 'string') {
-      throw new BadRequestException(
-        'channelId is required and must be a string',
-      );
+      throw new BadRequestException('channelId is required and must be a string');
     }
 
     if (!body.threadTs || typeof body.threadTs !== 'string') {
-      throw new BadRequestException(
-        'threadTs is required and must be a string',
-      );
+      throw new BadRequestException('threadTs is required and must be a string');
     }
 
     return this.decisionExtractor.extractFromThread(
@@ -302,8 +285,7 @@ export class SlackInternalController {
     @Body() body: ProactiveScanBody = {},
   ) {
     const organizationId =
-      body.organizationId ??
-      (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
+      body.organizationId ?? (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
     return this.proactiveService.runOwnerNudgeReminderScan(organizationId);
   }
 
@@ -313,8 +295,7 @@ export class SlackInternalController {
     @Body() body: ProactiveScanBody = {},
   ) {
     const organizationId =
-      body.organizationId ??
-      (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
+      body.organizationId ?? (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
     return this.proactiveService.runNoResponseFollowUpScan(organizationId);
   }
 }

@@ -28,13 +28,7 @@ export const SuggestionStatusEnum = z.enum([
 export type SuggestionStatus = z.infer<typeof SuggestionStatusEnum>;
 
 // Context Types - What kind of content triggered the suggestion
-export const ContextTypeEnum = z.enum([
-  'meeting',
-  'task',
-  'action_item',
-  'chat',
-  'blocker',
-]);
+export const ContextTypeEnum = z.enum(['meeting', 'task', 'action_item', 'chat', 'blocker']);
 export type ContextType = z.infer<typeof ContextTypeEnum>;
 
 // Trigger Context - Data passed when a trigger fires

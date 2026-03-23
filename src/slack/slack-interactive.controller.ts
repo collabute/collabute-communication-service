@@ -1,12 +1,4 @@
-import {
-  Controller,
-  Post,
-  Body,
-  Logger,
-  HttpCode,
-  HttpStatus,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Post, Body, Logger, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
 import { Public, SlackSignatureGuard } from '../common';
 import { SlackInteractiveService } from './slack-interactive.service';
 import {
@@ -48,14 +40,10 @@ export class SlackInteractiveController {
       return '';
     }
 
-    this.logger.log(
-      `Interactive: ${parsed.data.type} from ${parsed.data.user.username}`,
-    );
+    this.logger.log(`Interactive: ${parsed.data.type} from ${parsed.data.user.username}`);
 
     try {
-      const response = await this.interactiveService.handleInteraction(
-        parsed.data,
-      );
+      const response = await this.interactiveService.handleInteraction(parsed.data);
 
       // Return the response if it's a view submission response
       if (response) {
