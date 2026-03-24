@@ -5,6 +5,7 @@ import { Public } from './common';
 export class AppController {
   @Public()
   @Get('health')
+  @Get('healthz')
   health(): { status: string; service: string; timestamp: string } {
     return {
       status: 'ok',

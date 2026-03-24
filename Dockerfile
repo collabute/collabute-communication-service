@@ -29,8 +29,8 @@ COPY --from=builder /app/dist ./dist
 # Set production environment
 ENV NODE_ENV=production
 
-# Expose port (Railway sets PORT automatically)
-EXPOSE 3002
+# Expose the service port used in production metadata
+EXPOSE 3003
 
 # Start the application
 CMD ["bun", "run", "dist/src/main.js"]
