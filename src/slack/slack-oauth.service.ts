@@ -36,6 +36,7 @@ export class SlackOAuthService {
     const scopes = [
       // Base scopes
       'channels:read',
+      'groups:read',
       'chat:write',
       'users:read',
       'users:read.email',
@@ -69,6 +70,7 @@ export class SlackOAuthService {
       // Phase 7 - AI Agent
       'assistant:write',
       'im:read',
+      'mpim:read',
     ].join(',');
 
     const params = new URLSearchParams({

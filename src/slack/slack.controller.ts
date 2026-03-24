@@ -137,8 +137,10 @@ export class SlackController {
     this.logger.log(`Handling Slack OAuth callback for org ${validated.state}`);
     await this.oauthService.handleCallback(validated.code, validated.state);
 
-    const frontendUrl = this.configService.get<string>('FRONTEND_URL');
-    res.redirect(`${frontendUrl}/settings/integrations?slack=connected`);
+    const successRedirect =
+      this.configService.get<string>('SLACK_SUCCESS_REDIRECT_URI') ??
+      'collabute://open?integration=slack&status=connected';
+    res.redirect(successRedirect);
   }
 
   @Post('disconnect')

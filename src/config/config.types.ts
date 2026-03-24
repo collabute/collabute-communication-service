@@ -55,6 +55,7 @@ export const EnvSchema = z.object({
   SLACK_CLIENT_SECRET: z.string().optional(),
   SLACK_SIGNING_SECRET: z.string().optional(),
   SLACK_REDIRECT_URI: optionalUrlString,
+  SLACK_SUCCESS_REDIRECT_URI: optionalUrlString,
   SLACK_CHAT_SDK_ENABLED: booleanish.default(false),
   SLACK_CHAT_SDK_TEAM_IDS: csvStringArray,
   SLACK_CHAT_SDK_ORGANIZATION_IDS: csvStringArray,
