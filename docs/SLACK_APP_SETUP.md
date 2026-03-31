@@ -279,6 +279,14 @@ Your server should verify the `x-slack-signature` header on all requests.
      -H "Authorization: Bearer YOUR_AUTH_TOKEN"
    ```
 
+5. Inspect the response capabilities:
+   - `capabilities.canReadPrivateChannels=true` means private channel listing is available
+   - `capabilities.canReadPrivateChannels=false` means the install is limited to public channels
+   - `warnings` explains any degraded access without marking Slack disconnected
+
+6. If you add or change bot scopes later, reinstall the Slack app for existing workspaces.
+   Existing installs keep using the scopes granted at the time they were authorized.
+
 ---
 
 ## Endpoint Reference
@@ -290,7 +298,7 @@ Your server should verify the `x-slack-signature` header on all requests.
 | `/api/slack/events`         | POST   | Receive Slack events          |
 | `/api/slack/commands`       | POST   | Handle slash commands         |
 | `/api/slack/interactive`    | POST   | Handle interactive components |
-| `/api/slack/status`         | GET    | Check connection status       |
+| `/api/slack/status`         | GET    | Check connection status and channel-read capabilities |
 
 ---
 
@@ -344,6 +352,13 @@ React to any message with an emoji. Check your server logs for the `reaction_add
 - Verify `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`
 - Check redirect URI matches exactly (including trailing slash)
 - Ensure all required scopes are added
+- Reinstall the app after adding scopes; Slack does not retroactively expand older installs
+
+### Private channels missing from channel picker
+
+- `groups:read` is required as a bot-token scope for private channel listing
+- Check `/api/slack/status` for `capabilities.canReadPrivateChannels`
+- If `warnings` reports public-only access, reinstall the app for that workspace
 
 ### AI Agent not appearing
 

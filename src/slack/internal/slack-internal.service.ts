@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SlackApiService } from '../slack-api.service';
-import { slackWorkspaces } from '../../database/schema/slack';
-import { eq } from 'drizzle-orm';
-import { db } from '../../database/pool';
-import type { SlackUser, SlackChannel, SlackChannelInfo, SlackMessage } from '../slack.types';
+import type {
+  SlackUser,
+  SlackChannel,
+  SlackChannelInfo,
+  SlackMessage,
+  SlackChannelAccessCapabilities,
+} from '../slack.types';
 
 export interface SlackConversationsResult {
   type: 'slack_conversations';
@@ -65,6 +68,8 @@ export interface SlackSendMessageResult {
 export interface SlackStatusResult {
   isConnected: boolean;
   workspaceName?: string;
+  capabilities?: SlackChannelAccessCapabilities | null;
+  warnings?: string[];
   error?: string;
 }
 
@@ -83,17 +88,16 @@ export class SlackInternalService {
    */
   async getConnectionStatus(organizationId: string): Promise<SlackStatusResult> {
     try {
-      const workspace = await db.query.slackWorkspaces.findFirst({
-        where: eq(slackWorkspaces.organizationId, organizationId),
-      });
-
-      if (!workspace) {
+      const workspaceStatus = await this.slackApi.getWorkspaceConnectionStatus(organizationId);
+      if (!workspaceStatus) {
         return { isConnected: false };
       }
 
       return {
         isConnected: true,
-        workspaceName: workspace.teamName ?? undefined,
+        workspaceName: workspaceStatus.workspaceName,
+        capabilities: workspaceStatus.capabilities,
+        warnings: workspaceStatus.warnings,
       };
     } catch (error) {
       this.logger.error(`Failed to check Slack connection status: ${error}`);
@@ -184,14 +188,10 @@ export class SlackInternalService {
    */
   async listChannels(organizationId: string, includePrivate = true): Promise<SlackChannelsResult> {
     try {
-      const channels = await this.slackApi.listChannels(organizationId);
-
-      // Filter based on includePrivate flag
-      const filtered = includePrivate ? channels : channels.filter((ch) => !ch.isPrivate);
-
+      const channels = await this.slackApi.listChannels(organizationId, includePrivate);
       return {
         type: 'slack_channels',
-        channels: filtered,
+        channels,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';

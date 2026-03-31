@@ -1,0 +1,148 @@
+import { BadRequestException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { DrizzleService } from '../database';
+import type { TokenEncryptionService } from '../common';
+import { SlackOAuthService } from './slack-oauth.service';
+
+describe('SlackOAuthService', () => {
+  let service: SlackOAuthService;
+  let db: {
+    select: jest.Mock;
+    update: jest.Mock;
+    insert: jest.Mock;
+  };
+  let insertValues: jest.Mock;
+  let updateSet: jest.Mock;
+
+  function mockSelectSequence(results: unknown[][]): void {
+    db.select.mockImplementation(() => {
+      const result = results.shift() ?? [];
+      return {
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            limit: jest.fn().mockResolvedValue(result),
+          }),
+        }),
+      };
+    });
+  }
+
+  beforeEach(() => {
+    insertValues = jest.fn().mockResolvedValue(undefined);
+    updateSet = jest.fn().mockReturnValue({
+      where: jest.fn().mockResolvedValue(undefined),
+    });
+
+    db = {
+      select: jest.fn(),
+      update: jest.fn().mockReturnValue({
+        set: updateSet,
+      }),
+      insert: jest.fn().mockReturnValue({
+        values: insertValues,
+      }),
+    };
+
+    const configService = {
+      get: jest.fn((key: string) => {
+        switch (key) {
+          case 'SLACK_CLIENT_ID':
+            return 'client-id';
+          case 'SLACK_CLIENT_SECRET':
+            return 'client-secret';
+          case 'SLACK_REDIRECT_URI':
+            return 'https://api.collabute.com/api/slack/oauth/callback';
+          default:
+            return undefined;
+        }
+      }),
+    } as unknown as ConfigService;
+    const drizzle = { db } as unknown as DrizzleService;
+    const tokenEncryption = {
+      encrypt: jest.fn().mockReturnValue('enc-token'),
+    } as unknown as TokenEncryptionService;
+
+    service = new SlackOAuthService(configService, drizzle, tokenEncryption);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete (global as Record<string, unknown>).fetch;
+  });
+
+  it('persists granted bot scopes and channel capabilities for new installs', async () => {
+    mockSelectSequence([[{ id: 'org-123' }], []]);
+    (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
+      json: jest.fn().mockResolvedValue({
+        ok: true,
+        access_token: 'xoxb-token',
+        scope: 'groups:read,channels:read',
+        team: { id: 'T123', name: 'Collabute' },
+        bot_user_id: 'B123',
+        authed_user: { id: 'U123' },
+      }),
+    });
+
+    await service.handleCallback('oauth-code', 'org-123');
+
+    expect(insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        teamId: 'T123',
+        teamName: 'Collabute',
+        accessToken: 'enc-token',
+        grantedBotScopes: ['channels:read', 'groups:read'],
+        canReadPublicChannels: true,
+        canReadPrivateChannels: true,
+        capabilitiesSyncedAt: expect.any(Date),
+        botUserId: 'B123',
+        installerUserId: 'U123',
+        organizationId: 'org-123',
+      }),
+    );
+  });
+
+  it('updates existing workspace rows atomically on reinstall', async () => {
+    mockSelectSequence([[{ id: 'org-123' }], [{ teamId: 'T123', organizationId: 'org-123' }]]);
+    (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
+      json: jest.fn().mockResolvedValue({
+        ok: true,
+        access_token: 'xoxb-token',
+        scope: 'channels:read',
+        team: { id: 'T123', name: 'Collabute' },
+        bot_user_id: 'B123',
+        authed_user: { id: 'U123' },
+      }),
+    });
+
+    await service.handleCallback('oauth-code', 'org-123');
+
+    expect(updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        teamName: 'Collabute',
+        accessToken: 'enc-token',
+        grantedBotScopes: ['channels:read'],
+        canReadPublicChannels: true,
+        canReadPrivateChannels: false,
+        capabilitiesSyncedAt: expect.any(Date),
+        botUserId: 'B123',
+        installerUserId: 'U123',
+      }),
+    );
+  });
+
+  it('rejects workspaces that are already connected to another organization', async () => {
+    mockSelectSequence([[{ id: 'org-123' }], [{ teamId: 'T123', organizationId: 'org-456' }]]);
+    (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
+      json: jest.fn().mockResolvedValue({
+        ok: true,
+        access_token: 'xoxb-token',
+        scope: 'channels:read',
+        team: { id: 'T123', name: 'Collabute' },
+      }),
+    });
+
+    await expect(service.handleCallback('oauth-code', 'org-123')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+});

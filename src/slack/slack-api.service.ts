@@ -17,7 +17,15 @@ import type {
   SlackChannelInfo,
   SlackMessage,
   SlackSearchResult,
+  SlackWorkspaceConnectionStatus,
 } from './slack.types';
+import {
+  buildChannelAccessWarnings,
+  CHANNEL_ACCESS_UNVERIFIED_WARNING,
+  deriveChannelAccessCapabilities,
+  type SlackChannelAccessCapabilities,
+  parseSlackScopeString,
+} from './slack-channel-access.util';
 
 interface CachedSlackClient {
   client: WebClient;
@@ -25,6 +33,8 @@ interface CachedSlackClient {
   cachedAtMs: number;
   workspaceId: string;
 }
+
+type SlackWorkspaceRecord = typeof slackWorkspaces.$inferSelect;
 
 const CACHE_TTL_FIVE_MINUTES_MS = 5 * 60 * 1000;
 
@@ -106,17 +116,239 @@ export class SlackApiService {
     };
   }
 
+  private async getWorkspaceByOrganizationId(
+    organizationId: string,
+  ): Promise<SlackWorkspaceRecord | null> {
+    const [workspace] = await this.drizzle.db
+      .select()
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.organizationId, organizationId))
+      .limit(1);
+
+    return workspace ?? null;
+  }
+
+  private normalizeWorkspaceCapabilities(
+    workspace: Pick<SlackWorkspaceRecord, 'canReadPublicChannels' | 'canReadPrivateChannels'>,
+  ): SlackChannelAccessCapabilities | null {
+    if (workspace.canReadPublicChannels === null || workspace.canReadPrivateChannels === null) {
+      return null;
+    }
+
+    return {
+      canReadPublicChannels: workspace.canReadPublicChannels,
+      canReadPrivateChannels: workspace.canReadPrivateChannels,
+    };
+  }
+
+  private async persistWorkspaceChannelAccessCapabilities(
+    workspace: SlackWorkspaceRecord,
+    capabilities: SlackChannelAccessCapabilities,
+    options?: {
+      grantedBotScopes?: string[] | null;
+      source?: 'oauth' | 'auth_test_headers' | 'channel_probe';
+    },
+  ): Promise<void> {
+    const grantedBotScopes =
+      options?.grantedBotScopes === undefined
+        ? workspace.grantedBotScopes
+        : options.grantedBotScopes;
+
+    await this.drizzle.db
+      .update(slackWorkspaces)
+      .set({
+        grantedBotScopes,
+        canReadPublicChannels: capabilities.canReadPublicChannels,
+        canReadPrivateChannels: capabilities.canReadPrivateChannels,
+        capabilitiesSyncedAt: new Date(),
+      })
+      .where(eq(slackWorkspaces.id, workspace.id));
+
+    const firstSync =
+      workspace.canReadPublicChannels === null || workspace.canReadPrivateChannels === null;
+    const privateChannelDowngraded =
+      workspace.canReadPrivateChannels !== false && !capabilities.canReadPrivateChannels;
+
+    if (firstSync || privateChannelDowngraded) {
+      const logContext = {
+        workspaceId: workspace.id,
+        organizationId: workspace.organizationId,
+        source: options?.source ?? 'channel_probe',
+        canReadPublicChannels: capabilities.canReadPublicChannels,
+        canReadPrivateChannels: capabilities.canReadPrivateChannels,
+      };
+
+      if (!capabilities.canReadPublicChannels) {
+        this.logger.warn('Slack workspace channel access unavailable', logContext);
+      } else if (!capabilities.canReadPrivateChannels) {
+        this.logger.warn('Slack workspace classified as public-channel-only', logContext);
+      } else {
+        this.logger.log('Slack workspace channel access synced', logContext);
+      }
+    }
+  }
+
+  private async readBotScopesFromAuthTest(accessToken: string): Promise<string[] | null> {
+    try {
+      const response = await fetch('https://slack.com/api/auth.test', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+      });
+
+      const payload = (await response.json().catch(() => null)) as { ok?: boolean } | null;
+      if (!response.ok || payload?.ok !== true) {
+        return null;
+      }
+
+      return parseSlackScopeString(response.headers.get('x-oauth-scopes')) ?? null;
+    } catch (error) {
+      this.logger.debug(`Slack auth.test scope sync failed: ${extractSlackErrorDetails(error)}`);
+      return null;
+    }
+  }
+
+  private async syncLegacyWorkspaceChannelAccessCapabilities(
+    workspace: SlackWorkspaceRecord,
+  ): Promise<SlackChannelAccessCapabilities> {
+    const accessToken = this.tokenEncryption.decrypt(workspace.accessToken);
+    const scopesFromHeaders = await this.readBotScopesFromAuthTest(accessToken);
+
+    if (scopesFromHeaders) {
+      const capabilities = deriveChannelAccessCapabilities(scopesFromHeaders);
+      await this.persistWorkspaceChannelAccessCapabilities(workspace, capabilities, {
+        grantedBotScopes: scopesFromHeaders,
+        source: 'auth_test_headers',
+      });
+      return capabilities;
+    }
+
+    const { client, workspaceId } = await this.getClientForOrg(workspace.organizationId);
+
+    try {
+      const result = await this.executeWithRateLimitAndRetry(
+        workspaceId,
+        'conversations.list.capability_probe',
+        () =>
+          client.conversations.list({
+            types: 'public_channel,private_channel',
+            exclude_archived: true,
+            limit: 1,
+          }),
+      );
+
+      if (!result.ok) {
+        throw new BadRequestException('Slack API returned empty channel list');
+      }
+
+      // Slack may return success for a mixed-type probe even without groups:read,
+      // silently omitting private channels. Check actual results to confirm private channel access.
+      const hasPrivateChannel = (result.channels ?? []).some(
+        (ch) => ch.is_private === true,
+      );
+      const capabilities = {
+        canReadPublicChannels: true,
+        canReadPrivateChannels: hasPrivateChannel,
+      };
+      await this.persistWorkspaceChannelAccessCapabilities(workspace, capabilities, {
+        source: 'channel_probe',
+      });
+      return capabilities;
+    } catch (error) {
+      if (!isMissingScopeError(error)) {
+        throw error;
+      }
+
+      try {
+        const publicOnlyResult = await this.executeWithRateLimitAndRetry(
+          workspaceId,
+          'conversations.list.public_only_capability_probe',
+          () =>
+            client.conversations.list({
+              types: 'public_channel',
+              exclude_archived: true,
+              limit: 1,
+            }),
+        );
+
+        if (!publicOnlyResult.ok) {
+          throw new BadRequestException('Slack API returned empty channel list');
+        }
+
+        const capabilities = { canReadPublicChannels: true, canReadPrivateChannels: false };
+        await this.persistWorkspaceChannelAccessCapabilities(workspace, capabilities, {
+          source: 'channel_probe',
+        });
+        return capabilities;
+      } catch (publicOnlyError) {
+        if (!isMissingScopeError(publicOnlyError)) {
+          throw publicOnlyError;
+        }
+
+        const capabilities = { canReadPublicChannels: false, canReadPrivateChannels: false };
+        await this.persistWorkspaceChannelAccessCapabilities(workspace, capabilities, {
+          source: 'channel_probe',
+        });
+        return capabilities;
+      }
+    }
+  }
+
+  private async ensureWorkspaceChannelAccessCapabilities(
+    workspace: SlackWorkspaceRecord,
+  ): Promise<SlackChannelAccessCapabilities> {
+    const existingCapabilities = this.normalizeWorkspaceCapabilities(workspace);
+    if (existingCapabilities) {
+      return existingCapabilities;
+    }
+
+    return this.syncLegacyWorkspaceChannelAccessCapabilities(workspace);
+  }
+
+  async getWorkspaceConnectionStatus(
+    organizationId: string,
+  ): Promise<SlackWorkspaceConnectionStatus | null> {
+    const workspace = await this.getWorkspaceByOrganizationId(organizationId);
+    if (!workspace) {
+      return null;
+    }
+
+    let capabilities = this.normalizeWorkspaceCapabilities(workspace);
+
+    if (!capabilities) {
+      try {
+        capabilities = await this.syncLegacyWorkspaceChannelAccessCapabilities(workspace);
+      } catch (error) {
+        const errorDetails = extractSlackErrorDetails(error);
+        this.logger.warn(`Failed to sync Slack workspace capabilities: ${errorDetails}`);
+        return {
+          workspaceId: workspace.teamId,
+          workspaceName: workspace.teamName,
+          installedAt: workspace.createdAt,
+          capabilities: null,
+          warnings: [CHANNEL_ACCESS_UNVERIFIED_WARNING],
+        };
+      }
+    }
+
+    return {
+      workspaceId: workspace.teamId,
+      workspaceName: workspace.teamName,
+      installedAt: workspace.createdAt,
+      capabilities,
+      warnings: buildChannelAccessWarnings(capabilities),
+    };
+  }
+
   async getClientForOrg(
     organizationId: string,
   ): Promise<{ client: WebClient; workspaceId: string }> {
     const cached = this.clientCache.get(organizationId);
     const now = Date.now();
 
-    const [workspace] = await this.drizzle.db
-      .select()
-      .from(slackWorkspaces)
-      .where(eq(slackWorkspaces.organizationId, organizationId))
-      .limit(1);
+    const workspace = await this.getWorkspaceByOrganizationId(organizationId);
 
     if (!workspace) {
       throw new BadRequestException('No Slack workspace connected');
@@ -184,34 +416,38 @@ export class SlackApiService {
     }
   }
 
-  async listChannels(organizationId: string): Promise<SlackChannel[]> {
-    const { client, workspaceId } = await this.getClientForOrg(organizationId);
+  async listChannels(
+    organizationId: string,
+    includePrivate: boolean = true,
+  ): Promise<SlackChannel[]> {
+    const workspace = await this.getWorkspaceByOrganizationId(organizationId);
+    if (!workspace) {
+      throw new BadRequestException('No Slack workspace connected');
+    }
 
     try {
-      let result;
-      try {
-        result = await this.executeWithRateLimitAndRetry(workspaceId, 'conversations.list', () =>
-          client.conversations.list({
-            types: 'public_channel,private_channel',
-            exclude_archived: true,
-          }),
-        );
-      } catch (error) {
-        if (!isMissingScopeError(error)) throw error;
-
-        this.logger.warn(
-          'Missing scope for private channel listing; falling back to public channels only',
-        );
-        result = await this.executeWithRateLimitAndRetry(
-          workspaceId,
-          'conversations.list.public_only',
-          () =>
-            client.conversations.list({
-              types: 'public_channel',
-              exclude_archived: true,
-            }),
+      const capabilities = await this.ensureWorkspaceChannelAccessCapabilities(workspace);
+      if (!capabilities.canReadPublicChannels) {
+        throw new BadRequestException(
+          'Slack workspace is missing required channel read scopes (missing_scope)',
         );
       }
+
+      const shouldIncludePrivate = includePrivate && capabilities.canReadPrivateChannels;
+      const conversationTypes = shouldIncludePrivate
+        ? 'public_channel,private_channel'
+        : 'public_channel';
+      const operationName = shouldIncludePrivate
+        ? 'conversations.list'
+        : 'conversations.list.public_only';
+
+      const { client, workspaceId } = await this.getClientForOrg(organizationId);
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, operationName, () =>
+        client.conversations.list({
+          types: conversationTypes,
+          exclude_archived: true,
+        }),
+      );
 
       if (!result.ok || !result.channels) {
         throw new BadRequestException('Slack API returned empty channel list');
