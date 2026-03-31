@@ -35,6 +35,7 @@ import {
   type ShareMeetingToSlackInput,
   type ShareMeetingToSlackResult,
   type SlackChannel,
+  type SlackChannelAccessCapabilities,
   type SlackOAuthCallbackInput,
   type SlackReactionsResponse,
   type UserMatchResult,
@@ -62,6 +63,8 @@ export class SlackController {
     workspaceName: string | null;
     workspaceId: string | null;
     installedAt: string | null;
+    capabilities?: SlackChannelAccessCapabilities | null;
+    warnings?: string[];
   }> {
     if (!user.organizationId) {
       return {
@@ -72,8 +75,8 @@ export class SlackController {
       };
     }
 
-    const installation = await this.oauthService.getInstallation(user.organizationId);
-    if (!installation) {
+    const workspaceStatus = await this.apiService.getWorkspaceConnectionStatus(user.organizationId);
+    if (!workspaceStatus) {
       return {
         connected: false,
         workspaceName: null,
@@ -84,9 +87,11 @@ export class SlackController {
 
     return {
       connected: true,
-      workspaceName: installation.teamName,
-      workspaceId: installation.teamId,
-      installedAt: installation.installedAt?.toISOString() ?? null,
+      workspaceName: workspaceStatus.workspaceName,
+      workspaceId: workspaceStatus.workspaceId,
+      installedAt: workspaceStatus.installedAt?.toISOString() ?? null,
+      capabilities: workspaceStatus.capabilities,
+      warnings: workspaceStatus.warnings,
     };
   }
 

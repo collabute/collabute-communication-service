@@ -46,6 +46,7 @@ describe('SlackInternalService', () => {
 
   beforeEach(async () => {
     const mockSlackApi = {
+      getWorkspaceConnectionStatus: jest.fn(),
       getChannelInfo: jest.fn(),
       getConversationMessages: jest.fn(),
       searchMessages: jest.fn(),
@@ -62,6 +63,85 @@ describe('SlackInternalService', () => {
 
     service = module.get<SlackInternalService>(SlackInternalService);
     slackApi = module.get(SlackApiService);
+  });
+
+  describe('getConnectionStatus', () => {
+    it('returns disconnected when no workspace is connected', async () => {
+      slackApi.getWorkspaceConnectionStatus.mockResolvedValue(null);
+
+      const result = await service.getConnectionStatus(organizationId);
+
+      expect(result).toEqual({ isConnected: false });
+    });
+
+    it('returns connected status with full-access capabilities', async () => {
+      slackApi.getWorkspaceConnectionStatus.mockResolvedValue({
+        workspaceId: 'T123',
+        workspaceName: 'Collabute',
+        installedAt: new Date('2026-03-27T00:00:00.000Z'),
+        capabilities: {
+          canReadPublicChannels: true,
+          canReadPrivateChannels: true,
+        },
+        warnings: [],
+      });
+
+      const result = await service.getConnectionStatus(organizationId);
+
+      expect(result).toEqual({
+        isConnected: true,
+        workspaceName: 'Collabute',
+        capabilities: {
+          canReadPublicChannels: true,
+          canReadPrivateChannels: true,
+        },
+        warnings: [],
+      });
+    });
+
+    it('returns connected status with a public-only warning', async () => {
+      slackApi.getWorkspaceConnectionStatus.mockResolvedValue({
+        workspaceId: 'T123',
+        workspaceName: 'Collabute',
+        installedAt: new Date('2026-03-27T00:00:00.000Z'),
+        capabilities: {
+          canReadPublicChannels: true,
+          canReadPrivateChannels: false,
+        },
+        warnings: ['Private channel access unavailable; public channels only.'],
+      });
+
+      const result = await service.getConnectionStatus(organizationId);
+
+      expect(result).toEqual({
+        isConnected: true,
+        workspaceName: 'Collabute',
+        capabilities: {
+          canReadPublicChannels: true,
+          canReadPrivateChannels: false,
+        },
+        warnings: ['Private channel access unavailable; public channels only.'],
+      });
+    });
+
+    it('returns connected status with unknown capabilities when verification fails', async () => {
+      slackApi.getWorkspaceConnectionStatus.mockResolvedValue({
+        workspaceId: 'T123',
+        workspaceName: 'Collabute',
+        installedAt: new Date('2026-03-27T00:00:00.000Z'),
+        capabilities: null,
+        warnings: ['Slack connected, but channel access could not be verified right now.'],
+      });
+
+      const result = await service.getConnectionStatus(organizationId);
+
+      expect(result).toEqual({
+        isConnected: true,
+        workspaceName: 'Collabute',
+        capabilities: null,
+        warnings: ['Slack connected, but channel access could not be verified right now.'],
+      });
+    });
   });
 
   describe('getConversations', () => {
@@ -191,12 +271,13 @@ describe('SlackInternalService', () => {
     });
 
     it('filters private channels when includePrivate is false', async () => {
-      slackApi.listChannels.mockResolvedValue([publicChannel, privateChannel]);
+      slackApi.listChannels.mockResolvedValue([publicChannel]);
 
       const result = await service.listChannels(organizationId, false);
 
       expect(result.channels).toHaveLength(1);
       expect(result.channels[0].name).toBe('general');
+      expect(slackApi.listChannels).toHaveBeenCalledWith(organizationId, false);
     });
 
     it('returns error when listing fails', async () => {

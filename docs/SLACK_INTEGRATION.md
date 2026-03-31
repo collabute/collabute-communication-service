@@ -1514,6 +1514,14 @@ The internal API returns user-friendly error messages:
 | Not in channel     | "Bot is not a member of this channel."                        |
 | Missing scope      | "Missing required Slack permissions. Please reconnect Slack." |
 
+`/api/slack/status` and `/internal/slack/status` now also report additive channel-read capabilities:
+
+- `canReadPublicChannels`
+- `canReadPrivateChannels`
+- `warnings`
+
+Private channel listing depends on the bot-token `groups:read` scope. If that scope was added after a workspace first installed the app, the workspace must reinstall Slack before private channel access becomes available.
+
 ### Testing
 
 Run tests:

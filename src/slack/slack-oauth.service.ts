@@ -13,6 +13,10 @@ import {
   slackWorkspaces,
 } from '../database';
 import type { SlackOAuthResponse } from './slack.types';
+import {
+  deriveChannelAccessCapabilities,
+  parseSlackScopeString,
+} from './slack-channel-access.util';
 
 @Injectable()
 export class SlackOAuthService {
@@ -127,6 +131,9 @@ export class SlackOAuthService {
     }
 
     const encryptedToken = this.tokenEncryption.encrypt(data.access_token);
+    const grantedBotScopes = parseSlackScopeString(data.scope) ?? [];
+    const channelAccess = deriveChannelAccessCapabilities(grantedBotScopes);
+    const capabilitiesSyncedAt = new Date();
 
     if (existingWorkspace) {
       await this.drizzle.db
@@ -134,6 +141,10 @@ export class SlackOAuthService {
         .set({
           teamName: data.team.name,
           accessToken: encryptedToken,
+          grantedBotScopes,
+          canReadPublicChannels: channelAccess.canReadPublicChannels,
+          canReadPrivateChannels: channelAccess.canReadPrivateChannels,
+          capabilitiesSyncedAt,
           botUserId: data.bot_user_id ?? '',
           installerUserId: data.authed_user?.id,
         })
@@ -143,6 +154,10 @@ export class SlackOAuthService {
         teamId: data.team.id,
         teamName: data.team.name,
         accessToken: encryptedToken,
+        grantedBotScopes,
+        canReadPublicChannels: channelAccess.canReadPublicChannels,
+        canReadPrivateChannels: channelAccess.canReadPrivateChannels,
+        capabilitiesSyncedAt,
         botUserId: data.bot_user_id ?? '',
         installerUserId: data.authed_user?.id,
         organizationId,

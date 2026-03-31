@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import type { SlackChannelAccessCapabilities } from './slack-channel-access.util';
+
+export type { SlackChannelAccessCapabilities } from './slack-channel-access.util';
 
 export const SlackOAuthCallbackSchema = z.object({
   code: z.string(),
@@ -75,6 +78,14 @@ export interface SlackWorkspaceInfo {
   botUserId?: string;
 }
 
+export interface SlackWorkspaceConnectionStatus {
+  workspaceId: string;
+  workspaceName: string;
+  installedAt: Date | null;
+  capabilities: SlackChannelAccessCapabilities | null;
+  warnings: string[];
+}
+
 export interface UserMatchResult {
   slackUserId: string;
   slackUsername: string | null;
@@ -86,6 +97,7 @@ export interface UserMatchResult {
 export interface SlackOAuthResponse {
   ok: boolean;
   access_token?: string;
+  scope?: string;
   team?: {
     id: string;
     name: string;

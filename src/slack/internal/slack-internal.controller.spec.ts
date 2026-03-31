@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { SlackInternalController } from './slack-internal.controller';
 import { SlackInternalService } from './slack-internal.service';
 import { InternalServiceGuard } from '../../common/guards';
+import { SlackDecisionExtractorService } from '../../context-graph/slack-decision-extractor.service';
+import { SlackProactiveService } from '../slack-proactive.service';
 import type {
   SlackConversationsResult,
   SlackSearchMessagesResult,
@@ -13,6 +15,7 @@ import type {
   SlackUserInfoResult,
   SlackThreadRepliesResult,
   SlackSendMessageResult,
+  SlackStatusResult,
 } from './slack-internal.service';
 
 describe('SlackInternalController', () => {
@@ -81,8 +84,19 @@ describe('SlackInternalController', () => {
     messageTs: '1234567890.123457',
   };
 
+  const mockStatusResult: SlackStatusResult = {
+    isConnected: true,
+    workspaceName: 'Collabute',
+    capabilities: {
+      canReadPublicChannels: true,
+      canReadPrivateChannels: true,
+    },
+    warnings: [],
+  };
+
   beforeEach(async () => {
     const mockSlackInternalService = {
+      getConnectionStatus: jest.fn(),
       getConversations: jest.fn(),
       searchMessages: jest.fn(),
       listChannels: jest.fn(),
@@ -97,6 +111,15 @@ describe('SlackInternalController', () => {
       controllers: [SlackInternalController],
       providers: [
         { provide: SlackInternalService, useValue: mockSlackInternalService },
+        { provide: SlackDecisionExtractorService, useValue: { extractFromThread: jest.fn() } },
+        {
+          provide: SlackProactiveService,
+          useValue: {
+            run: jest.fn(),
+            runOwnerNudgeReminderScan: jest.fn(),
+            runNoResponseFollowUpScan: jest.fn(),
+          },
+        },
         { provide: ConfigService, useValue: { get: () => undefined } },
       ],
     })
@@ -106,6 +129,17 @@ describe('SlackInternalController', () => {
 
     controller = module.get<SlackInternalController>(SlackInternalController);
     slackInternal = module.get(SlackInternalService);
+  });
+
+  describe('getStatus', () => {
+    it('returns internal Slack status', async () => {
+      slackInternal.getConnectionStatus.mockResolvedValue(mockStatusResult);
+
+      const result = await controller.getStatus(organizationId);
+
+      expect(result).toEqual(mockStatusResult);
+      expect(slackInternal.getConnectionStatus).toHaveBeenCalledWith(organizationId);
+    });
   });
 
   describe('getConversations', () => {
