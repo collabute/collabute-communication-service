@@ -107,7 +107,7 @@ export class SlackController {
     }
 
     this.logger.log(`Getting Slack OAuth URL for org ${user.organizationId}`);
-    const url = this.oauthService.getInstallUrl(user.organizationId);
+    const url = this.oauthService.getInstallUrl(user.organizationId, user.id);
     return { url };
   }
 
@@ -123,7 +123,7 @@ export class SlackController {
     }
 
     this.logger.log(`Initiating Slack OAuth for org ${user.organizationId}`);
-    const url = this.oauthService.getInstallUrl(user.organizationId);
+    const url = this.oauthService.getInstallUrl(user.organizationId, user.id);
     res.redirect(url);
   }
 
@@ -139,7 +139,7 @@ export class SlackController {
       throw new BadRequestException('Missing organization state');
     }
 
-    this.logger.log(`Handling Slack OAuth callback for org ${validated.state}`);
+    this.logger.log('Handling Slack OAuth callback');
     await this.oauthService.handleCallback(validated.code, validated.state);
 
     const successRedirect =
