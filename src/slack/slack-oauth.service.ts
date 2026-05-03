@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { eq } from 'drizzle-orm';
 import { TokenEncryptionService } from '../common';
 import {
@@ -18,12 +19,24 @@ import {
   parseSlackScopeString,
 } from './slack-channel-access.util';
 
+interface SlackOAuthState {
+  organizationId: string;
+  returnTo?: 'mobile';
+}
+
+interface SignedSlackOAuthState extends SlackOAuthState {
+  provider: 'slack';
+  nonce: string;
+  signature: string;
+}
+
 @Injectable()
 export class SlackOAuthService {
   private readonly logger = new Logger(SlackOAuthService.name);
   private readonly clientId: string;
   private readonly clientSecret: string;
   private readonly redirectUri: string;
+  private readonly hmacSecret: string;
 
   constructor(
     private readonly configService: ConfigService,
@@ -34,9 +47,13 @@ export class SlackOAuthService {
     this.clientSecret = this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
     // Slack OAuth callback must always use an explicitly configured public URL.
     this.redirectUri = this.configService.get<string>('SLACK_REDIRECT_URI') ?? '';
+    this.hmacSecret =
+      this.configService.get<string>('INTERNAL_SERVICE_KEY') ||
+      this.clientSecret ||
+      'collabute-slack-oauth-state';
   }
 
-  getInstallUrl(organizationId: string): string {
+  getInstallUrl(organizationId: string, options: { returnTo?: 'mobile' } = {}): string {
     const scopes = [
       // Base scopes
       'channels:read',
@@ -81,13 +98,19 @@ export class SlackOAuthService {
       client_id: this.clientId,
       scope: scopes,
       redirect_uri: this.redirectUri,
-      state: organizationId,
+      state:
+        options.returnTo === 'mobile'
+          ? this.createMobileState(organizationId)
+          : organizationId,
     });
 
     return `https://slack.com/oauth/v2/authorize?${params.toString()}`;
   }
 
-  async handleCallback(code: string, organizationId: string): Promise<void> {
+  async handleCallback(code: string, stateParam: string): Promise<SlackOAuthState> {
+    const state = this.parseState(stateParam);
+    const { organizationId } = state;
+
     const response = await fetch('https://slack.com/api/oauth.v2.access', {
       method: 'POST',
       headers: {
@@ -165,6 +188,42 @@ export class SlackOAuthService {
     }
 
     this.logger.log(`Slack workspace ${data.team.name} connected to org ${organizationId}`);
+    return state;
+  }
+
+  resolveCallbackRedirect(
+    status: 'success' | 'error',
+    error?: string,
+    stateParam?: string,
+  ): string {
+    const returnTo = stateParam ? this.peekReturnTo(stateParam) : undefined;
+    if (returnTo === 'mobile') {
+      const params = new URLSearchParams({
+        provider: 'slack',
+        status,
+      });
+      if (error) {
+        params.set('error', error);
+      }
+      return `collabute-mobile://integrations/oauth-complete?${params.toString()}`;
+    }
+
+    if (status === 'success') {
+      return (
+        this.configService.get<string>('SLACK_SUCCESS_REDIRECT_URI') ??
+        'collabute://open?integration=slack&status=connected'
+      );
+    }
+
+    const failureRedirect =
+      this.configService.get<string>('SLACK_ERROR_REDIRECT_URI') ??
+      'collabute://open?integration=slack&status=error';
+    if (!error) {
+      return failureRedirect;
+    }
+
+    const separator = failureRedirect.includes('?') ? '&' : '?';
+    return `${failureRedirect}${separator}error=${encodeURIComponent(error)}`;
   }
 
   async disconnect(organizationId: string): Promise<void> {
@@ -222,5 +281,96 @@ export class SlackOAuthService {
       .limit(1);
 
     return workspace ?? null;
+  }
+
+  private createMobileState(organizationId: string): string {
+    const payload = {
+      provider: 'slack',
+      organizationId,
+      returnTo: 'mobile',
+      nonce: randomBytes(12).toString('hex'),
+    } satisfies Omit<SignedSlackOAuthState, 'signature'>;
+    const signature = this.signPayload(payload);
+    return Buffer.from(JSON.stringify({ ...payload, signature })).toString('base64url');
+  }
+
+  private parseState(stateParam: string): SlackOAuthState {
+    const signed = this.tryParseSignedState(stateParam);
+    if (signed) {
+      return signed;
+    }
+
+    if (!stateParam.trim()) {
+      throw new BadRequestException('Missing organization state');
+    }
+
+    return { organizationId: stateParam };
+  }
+
+  private tryParseState(stateParam?: string): SlackOAuthState | null {
+    if (!stateParam) return null;
+    try {
+      return this.parseState(stateParam);
+    } catch {
+      return null;
+    }
+  }
+
+  private peekReturnTo(stateParam: string): 'mobile' | undefined {
+    try {
+      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as {
+        returnTo?: unknown;
+      };
+      return decoded.returnTo === 'mobile' ? 'mobile' : undefined;
+    } catch {
+      return this.tryParseState(stateParam)?.returnTo;
+    }
+  }
+
+  private tryParseSignedState(stateParam: string): SlackOAuthState | null {
+    try {
+      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as Partial<SignedSlackOAuthState>;
+      if (
+        decoded.provider !== 'slack' ||
+        typeof decoded.organizationId !== 'string' ||
+        typeof decoded.nonce !== 'string' ||
+        typeof decoded.signature !== 'string'
+      ) {
+        return null;
+      }
+
+      const payload = {
+        provider: decoded.provider,
+        organizationId: decoded.organizationId,
+        returnTo: decoded.returnTo === 'mobile' ? ('mobile' as const) : undefined,
+        nonce: decoded.nonce,
+      };
+      const expected = this.signPayload(payload);
+      if (!this.secureEquals(decoded.signature, expected)) {
+        throw new BadRequestException('Invalid OAuth state');
+      }
+
+      return {
+        organizationId: decoded.organizationId,
+        returnTo: decoded.returnTo === 'mobile' ? 'mobile' : undefined,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      return null;
+    }
+  }
+
+  private signPayload(payload: Omit<SignedSlackOAuthState, 'signature'>): string {
+    return createHmac('sha256', this.hmacSecret)
+      .update(JSON.stringify(payload))
+      .digest('hex');
+  }
+
+  private secureEquals(a: string, b: string): boolean {
+    const left = Buffer.from(a);
+    const right = Buffer.from(b);
+    return left.length === right.length && timingSafeEqual(left, right);
   }
 }
