@@ -101,6 +101,46 @@ describe('SlackOAuthService', () => {
     );
   });
 
+  it('uses signed mobile state and returns mobile callback metadata', async () => {
+    const url = service.getInstallUrl('org-123', { returnTo: 'mobile' });
+    const state = new URL(url).searchParams.get('state');
+    expect(state).toBeTruthy();
+    expect(state).not.toBe('org-123');
+    expect(service.resolveCallbackRedirect('success', undefined, state ?? undefined)).toBe(
+      'collabute-mobile://integrations/oauth-complete?provider=slack&status=success',
+    );
+
+    mockSelectSequence([[{ id: 'org-123' }], []]);
+    (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
+      json: jest.fn().mockResolvedValue({
+        ok: true,
+        access_token: 'xoxb-token',
+        scope: 'channels:read',
+        team: { id: 'T123', name: 'Collabute' },
+      }),
+    });
+
+    await expect(service.handleCallback('oauth-code', state ?? '')).resolves.toEqual({
+      organizationId: 'org-123',
+      returnTo: 'mobile',
+    });
+  });
+
+  it('preserves the mobile redirect target even when state validation fails', () => {
+    const url = service.getInstallUrl('org-123', { returnTo: 'mobile' });
+    const state = new URL(url).searchParams.get('state');
+    const decoded = JSON.parse(Buffer.from(state ?? '', 'base64url').toString('utf8')) as {
+      signature: string;
+    };
+    const tampered = Buffer.from(
+      JSON.stringify({ ...decoded, signature: '0'.repeat(decoded.signature.length) }),
+    ).toString('base64url');
+
+    expect(service.resolveCallbackRedirect('error', 'invalid_state', tampered)).toBe(
+      'collabute-mobile://integrations/oauth-complete?provider=slack&status=error&error=invalid_state',
+    );
+  });
+
   it('updates existing workspace rows atomically on reinstall', async () => {
     mockSelectSequence([[{ id: 'org-123' }], [{ teamId: 'T123', organizationId: 'org-123' }]]);
     (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({

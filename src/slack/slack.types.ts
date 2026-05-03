@@ -4,8 +4,9 @@ import type { SlackChannelAccessCapabilities } from './slack-channel-access.util
 export type { SlackChannelAccessCapabilities } from './slack-channel-access.util';
 
 export const SlackOAuthCallbackSchema = z.object({
-  code: z.string(),
+  code: z.string().optional(),
   state: z.string().optional(),
+  error: z.string().optional(),
 });
 
 export const SendMessageSchema = z.object({

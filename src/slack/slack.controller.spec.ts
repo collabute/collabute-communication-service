@@ -4,12 +4,12 @@ import type { SlackOAuthService } from './slack-oauth.service';
 import type { SlackReactionsService } from './slack-reactions.service';
 import type { SlackUserMatcherService } from './slack-user-matcher.service';
 import type { SlackShareService } from './slack-share.service';
-import type { ConfigService } from '@nestjs/config';
 import type { RequestUser } from '../common';
 
 describe('SlackController', () => {
   let controller: SlackController;
   let apiService: jest.Mocked<SlackApiService>;
+  let oauthService: jest.Mocked<SlackOAuthService>;
 
   function createUser(organizationId?: string): RequestUser {
     return {
@@ -19,11 +19,12 @@ describe('SlackController', () => {
   }
 
   beforeEach(() => {
-    const oauthService = {
+    oauthService = {
       isConfigured: jest.fn(),
       getInstallUrl: jest.fn(),
       handleCallback: jest.fn(),
       disconnect: jest.fn(),
+      resolveCallbackRedirect: jest.fn(),
     } as unknown as jest.Mocked<SlackOAuthService>;
     apiService = {
       getWorkspaceConnectionStatus: jest.fn(),
@@ -40,17 +41,12 @@ describe('SlackController', () => {
     const shareService = {
       shareMeeting: jest.fn(),
     } as unknown as jest.Mocked<SlackShareService>;
-    const configService = {
-      get: jest.fn(),
-    } as unknown as jest.Mocked<ConfigService>;
-
     controller = new SlackController(
       oauthService,
       apiService,
       matcherService,
       reactionsService,
       shareService,
-      configService,
     );
   });
 
@@ -141,5 +137,27 @@ describe('SlackController', () => {
       capabilities: null,
       warnings: ['Slack connected, but channel access could not be verified right now.'],
     });
+  });
+
+  it('redirects Slack OAuth errors with state before requiring a code', async () => {
+    const res = { redirect: jest.fn() };
+    oauthService.resolveCallbackRedirect.mockReturnValue(
+      'collabute-mobile://integrations/oauth-complete?provider=slack&status=error&error=access_denied',
+    );
+
+    await controller.handleCallback(
+      { error: 'access_denied', state: 'mobile-state' },
+      res as never,
+    );
+
+    expect(oauthService.handleCallback).not.toHaveBeenCalled();
+    expect(oauthService.resolveCallbackRedirect).toHaveBeenCalledWith(
+      'error',
+      'access_denied',
+      'mobile-state',
+    );
+    expect(res.redirect).toHaveBeenCalledWith(
+      'collabute-mobile://integrations/oauth-complete?provider=slack&status=error&error=access_denied',
+    );
   });
 });

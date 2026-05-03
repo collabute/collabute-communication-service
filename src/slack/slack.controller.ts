@@ -10,7 +10,6 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { CurrentUser, InternalAuthGuard, Public, type RequestUser } from '../common';
 import { RequirePermissions, Permission } from '../common/guards/permissions.guard';
@@ -53,7 +52,6 @@ export class SlackController {
     private readonly matcherService: SlackUserMatcherService,
     private readonly reactionsService: SlackReactionsService,
     private readonly shareService: SlackShareService,
-    private readonly configService: ConfigService,
   ) {}
 
   @Get('status')
@@ -97,7 +95,10 @@ export class SlackController {
 
   @Get('oauth/install-url')
   @RequirePermissions(Permission.INTEGRATION_CONNECT)
-  getInstallUrl(@CurrentUser() user: RequestUser): { url: string } {
+  getInstallUrl(
+    @CurrentUser() user: RequestUser,
+    @Query('returnTo') returnTo?: string,
+  ): { url: string } {
     if (!this.oauthService.isConfigured()) {
       throw new BadRequestException('Slack integration is not configured');
     }
@@ -107,7 +108,9 @@ export class SlackController {
     }
 
     this.logger.log(`Getting Slack OAuth URL for org ${user.organizationId}`);
-    const url = this.oauthService.getInstallUrl(user.organizationId);
+    const url = this.oauthService.getInstallUrl(user.organizationId, {
+      returnTo: returnTo === 'mobile' ? 'mobile' : undefined,
+    });
     return { url };
   }
 
@@ -139,13 +142,24 @@ export class SlackController {
       throw new BadRequestException('Missing organization state');
     }
 
-    this.logger.log(`Handling Slack OAuth callback for org ${validated.state}`);
-    await this.oauthService.handleCallback(validated.code, validated.state);
+    if (validated.error) {
+      res.redirect(this.oauthService.resolveCallbackRedirect('error', validated.error, validated.state));
+      return;
+    }
 
-    const successRedirect =
-      this.configService.get<string>('SLACK_SUCCESS_REDIRECT_URI') ??
-      'collabute://open?integration=slack&status=connected';
-    res.redirect(successRedirect);
+    if (!validated.code) {
+      res.redirect(this.oauthService.resolveCallbackRedirect('error', 'missing_code', validated.state));
+      return;
+    }
+
+    try {
+      this.logger.log('Handling Slack OAuth callback');
+      await this.oauthService.handleCallback(validated.code, validated.state);
+      res.redirect(this.oauthService.resolveCallbackRedirect('success', undefined, validated.state));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Slack OAuth failed';
+      res.redirect(this.oauthService.resolveCallbackRedirect('error', message, validated.state));
+    }
   }
 
   @Post('disconnect')
