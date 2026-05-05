@@ -183,7 +183,6 @@ export class SlackOAuthService {
     }
 
     this.logger.log(`Slack workspace ${data.team.name} connected to org ${organizationId}`);
-    return state;
   }
 
   resolveCallbackRedirect(
@@ -296,7 +295,12 @@ export class SlackOAuthService {
       userId?: string;
       exp?: number;
     };
-    if (!parsed.organizationId || !parsed.userId || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
+    if (
+      !parsed.organizationId ||
+      !parsed.userId ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp < Date.now()
+    ) {
       throw new BadRequestException('Expired Slack OAuth state');
     }
     return { organizationId: parsed.organizationId, userId: parsed.userId };
@@ -366,7 +370,9 @@ export class SlackOAuthService {
 
   private tryParseSignedState(stateParam: string): SlackOAuthState | null {
     try {
-      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as Partial<SignedSlackOAuthState>;
+      const decoded = JSON.parse(
+        Buffer.from(stateParam, 'base64url').toString('utf8'),
+      ) as Partial<SignedSlackOAuthState>;
       if (
         decoded.provider !== 'slack' ||
         typeof decoded.organizationId !== 'string' ||
@@ -400,9 +406,7 @@ export class SlackOAuthService {
   }
 
   private signPayload(payload: Omit<SignedSlackOAuthState, 'signature'>): string {
-    return createHmac('sha256', this.hmacSecret)
-      .update(JSON.stringify(payload))
-      .digest('hex');
+    return createHmac('sha256', this.stateSecret).update(JSON.stringify(payload)).digest('hex');
   }
 
   private secureEquals(a: string, b: string): boolean {

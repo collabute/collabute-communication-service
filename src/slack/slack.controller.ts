@@ -136,22 +136,23 @@ export class SlackController {
   ): Promise<void> {
     const validated = SlackOAuthCallbackSchema.parse(query);
 
-    if (!validated.state) {
-      throw new BadRequestException('Missing organization state');
+    if (!validated.code) {
+      res.redirect(
+        this.oauthService.resolveCallbackRedirect('error', 'missing_code', validated.state),
+      );
+      return;
     }
 
-    this.logger.log('Handling Slack OAuth callback');
-    await this.oauthService.handleCallback(validated.code, validated.state);
-
-    if (!validated.code) {
-      res.redirect(this.oauthService.resolveCallbackRedirect('error', 'missing_code', validated.state));
-      return;
+    if (!validated.state) {
+      throw new BadRequestException('Missing organization state');
     }
 
     try {
       this.logger.log('Handling Slack OAuth callback');
       await this.oauthService.handleCallback(validated.code, validated.state);
-      res.redirect(this.oauthService.resolveCallbackRedirect('success', undefined, validated.state));
+      res.redirect(
+        this.oauthService.resolveCallbackRedirect('success', undefined, validated.state),
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Slack OAuth failed';
       res.redirect(this.oauthService.resolveCallbackRedirect('error', message, validated.state));
