@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Logger, Param, Post, UseGuards } from '@nestjs/common';
-import { CurrentUser, InternalAuthGuard, Public, type RequestUser } from '../common';
+import { CurrentUser, InternalAuthGuard, type RequestUser } from '../common';
+import { InternalServiceGuard } from '../common/guards/internal-service.guard';
 import { NotificationsService } from './notifications.service';
 import {
   InternalSendBatchNotificationsSchema,
@@ -58,7 +59,7 @@ export class NotificationsController {
   }
 
   // Internal endpoints for cross-service communication (used by Inngest/Meeting Service)
-  @Public()
+  @UseGuards(InternalServiceGuard)
   @Post('internal/send')
   async internalSendNotification(
     @Body() input: InternalSendNotificationInput,
@@ -72,7 +73,7 @@ export class NotificationsController {
     return { notification };
   }
 
-  @Public()
+  @UseGuards(InternalServiceGuard)
   @Post('internal/send-batch')
   async internalSendBatchNotifications(
     @Body() input: InternalSendBatchNotificationsInput,

@@ -6,6 +6,7 @@ import {
   slackWorkspaces,
   slackIdentities,
   tasks,
+  meetings,
   users,
   type TaskStatus,
   type TaskPriority,
@@ -221,7 +222,8 @@ export class SlackCommandsService {
       })
       .from(tasks)
       .leftJoin(users, eq(tasks.assigneeId, users.id))
-      .where(eq(tasks.id, taskId))
+      .innerJoin(meetings, eq(tasks.meetingId, meetings.id))
+      .where(and(eq(tasks.id, taskId), eq(meetings.organizationId, workspace.organizationId)))
       .limit(1);
 
     if (!task) {

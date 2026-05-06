@@ -13,7 +13,9 @@ export class TokenEncryptionService {
   private readonly key: Buffer | null;
 
   constructor(@Inject(ConfigService) private readonly configService: ConfigService) {
-    const keyBase64 = this.configService.get<string>('TOKEN_ENCRYPTION_KEY');
+    const keyBase64 =
+      this.configService.get<string>('TOKEN_ENCRYPTION_KEY') ??
+      this.configService.get<string>('ENCRYPTION_KEY');
 
     if (keyBase64) {
       this.key = Buffer.from(keyBase64, 'base64');
@@ -21,6 +23,9 @@ export class TokenEncryptionService {
         throw new Error('TOKEN_ENCRYPTION_KEY must be 32 bytes (256 bits) base64-encoded');
       }
     } else {
+      if (this.configService.get<string>('NODE_ENV') === 'production') {
+        throw new Error('TOKEN_ENCRYPTION_KEY must be configured in production');
+      }
       this.key = null;
       this.logger.warn('No TOKEN_ENCRYPTION_KEY set. OAuth tokens will be stored in plaintext.');
     }
