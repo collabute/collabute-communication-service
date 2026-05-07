@@ -108,13 +108,20 @@ export class SlackController {
     }
 
     this.logger.log(`Getting Slack OAuth URL for org ${user.organizationId}`);
-    const url = this.oauthService.getInstallUrl(user.organizationId, user.id);
+    const url = this.oauthService.getInstallUrl(user.organizationId, {
+      userId: user.id,
+      returnTo: this.parseReturnTo(returnTo),
+    });
     return { url };
   }
 
   @Get('oauth/install')
   @RequirePermissions(Permission.INTEGRATION_CONNECT)
-  initiateOAuth(@CurrentUser() user: RequestUser, @Res() res: Response): void {
+  initiateOAuth(
+    @CurrentUser() user: RequestUser,
+    @Query('returnTo') returnTo: string | undefined,
+    @Res() res: Response,
+  ): void {
     if (!this.oauthService.isConfigured()) {
       throw new BadRequestException('Slack integration is not configured');
     }
@@ -124,7 +131,10 @@ export class SlackController {
     }
 
     this.logger.log(`Initiating Slack OAuth for org ${user.organizationId}`);
-    const url = this.oauthService.getInstallUrl(user.organizationId, user.id);
+    const url = this.oauthService.getInstallUrl(user.organizationId, {
+      userId: user.id,
+      returnTo: this.parseReturnTo(returnTo),
+    });
     res.redirect(url);
   }
 
@@ -135,6 +145,13 @@ export class SlackController {
     @Res() res: Response,
   ): Promise<void> {
     const validated = SlackOAuthCallbackSchema.parse(query);
+
+    if (validated.error) {
+      res.redirect(
+        this.oauthService.resolveCallbackRedirect('error', validated.error, validated.state),
+      );
+      return;
+    }
 
     if (!validated.code) {
       res.redirect(
@@ -157,6 +174,16 @@ export class SlackController {
       const message = error instanceof Error ? error.message : 'Slack OAuth failed';
       res.redirect(this.oauthService.resolveCallbackRedirect('error', message, validated.state));
     }
+  }
+
+  private parseReturnTo(returnTo?: string): 'mobile' | undefined {
+    if (!returnTo) {
+      return undefined;
+    }
+    if (returnTo !== 'mobile') {
+      throw new BadRequestException('Unsupported Slack OAuth return target');
+    }
+    return 'mobile';
   }
 
   @Post('disconnect')

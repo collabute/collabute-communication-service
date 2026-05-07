@@ -1,3 +1,7 @@
+jest.mock('@paralleldrive/cuid2', () => ({
+  createId: () => 'mock_id',
+}));
+
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DrizzleService } from '../database';
@@ -52,6 +56,8 @@ describe('SlackOAuthService', () => {
             return 'client-secret';
           case 'SLACK_REDIRECT_URI':
             return 'https://api.collabute.com/api/slack/oauth/callback';
+          case 'INTERNAL_SERVICE_KEY':
+            return 'state-secret';
           default:
             return undefined;
         }

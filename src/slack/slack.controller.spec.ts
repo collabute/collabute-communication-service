@@ -1,3 +1,7 @@
+jest.mock('@paralleldrive/cuid2', () => ({
+  createId: () => 'mock_id',
+}));
+
 import { SlackController } from './slack.controller';
 import type { SlackApiService } from './slack-api.service';
 import type { SlackOAuthService } from './slack-oauth.service';
