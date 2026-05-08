@@ -21,13 +21,20 @@ import {
 
 interface SlackOAuthState {
   organizationId: string;
+  userId?: string;
   returnTo?: 'mobile';
 }
 
 interface SignedSlackOAuthState extends SlackOAuthState {
   provider: 'slack';
+  exp: number;
   nonce: string;
   signature: string;
+}
+
+interface SlackOAuthInstallOptions {
+  userId?: string;
+  returnTo?: 'mobile';
 }
 
 @Injectable()
@@ -36,7 +43,7 @@ export class SlackOAuthService {
   private readonly clientId: string;
   private readonly clientSecret: string;
   private readonly redirectUri: string;
-  private readonly hmacSecret: string;
+  private readonly stateSecret: string;
 
   constructor(
     private readonly configService: ConfigService,
@@ -47,13 +54,13 @@ export class SlackOAuthService {
     this.clientSecret = this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
     // Slack OAuth callback must always use an explicitly configured public URL.
     this.redirectUri = this.configService.get<string>('SLACK_REDIRECT_URI') ?? '';
-    this.hmacSecret =
-      this.configService.get<string>('INTERNAL_SERVICE_KEY') ||
-      this.clientSecret ||
-      'collabute-slack-oauth-state';
+    this.stateSecret =
+      this.configService.get<string>('INTERNAL_SERVICE_KEY') ??
+      this.configService.get<string>('SLACK_SIGNING_SECRET') ??
+      '';
   }
 
-  getInstallUrl(organizationId: string, options: { returnTo?: 'mobile' } = {}): string {
+  getInstallUrl(organizationId: string, options: SlackOAuthInstallOptions = {}): string {
     const scopes = [
       // Base scopes
       'channels:read',
@@ -98,19 +105,15 @@ export class SlackOAuthService {
       client_id: this.clientId,
       scope: scopes,
       redirect_uri: this.redirectUri,
-      state:
-        options.returnTo === 'mobile'
-          ? this.createMobileState(organizationId)
-          : organizationId,
+      state: this.createOAuthState(organizationId, options),
     });
 
     return `https://slack.com/oauth/v2/authorize?${params.toString()}`;
   }
 
-  async handleCallback(code: string, stateParam: string): Promise<SlackOAuthState> {
-    const state = this.parseState(stateParam);
-    const { organizationId } = state;
-
+  async handleCallback(code: string, state: string): Promise<SlackOAuthState> {
+    const parsedState = this.parseState(state);
+    const { organizationId } = parsedState;
     const response = await fetch('https://slack.com/api/oauth.v2.access', {
       method: 'POST',
       headers: {
@@ -188,7 +191,7 @@ export class SlackOAuthService {
     }
 
     this.logger.log(`Slack workspace ${data.team.name} connected to org ${organizationId}`);
-    return state;
+    return parsedState;
   }
 
   resolveCallbackRedirect(
@@ -265,6 +268,25 @@ export class SlackOAuthService {
     return Boolean(this.clientId && this.clientSecret && this.redirectUri);
   }
 
+  private createOAuthState(
+    organizationId: string,
+    options: SlackOAuthInstallOptions,
+  ): string {
+    if (!this.stateSecret) {
+      throw new BadRequestException('Slack OAuth state signing is not configured');
+    }
+    const payload = {
+      provider: 'slack',
+      organizationId,
+      userId: options.userId,
+      returnTo: options.returnTo,
+      exp: Date.now() + 10 * 60 * 1000,
+      nonce: randomBytes(16).toString('base64url'),
+    } satisfies Omit<SignedSlackOAuthState, 'signature'>;
+    const signature = this.signPayload(payload);
+    return Buffer.from(JSON.stringify({ ...payload, signature })).toString('base64url');
+  }
+
   async getInstallation(organizationId: string): Promise<{
     teamId: string;
     teamName: string;
@@ -283,21 +305,15 @@ export class SlackOAuthService {
     return workspace ?? null;
   }
 
-  private createMobileState(organizationId: string): string {
-    const payload = {
-      provider: 'slack',
-      organizationId,
-      returnTo: 'mobile',
-      nonce: randomBytes(12).toString('hex'),
-    } satisfies Omit<SignedSlackOAuthState, 'signature'>;
-    const signature = this.signPayload(payload);
-    return Buffer.from(JSON.stringify({ ...payload, signature })).toString('base64url');
-  }
-
   private parseState(stateParam: string): SlackOAuthState {
     const signed = this.tryParseSignedState(stateParam);
     if (signed) {
       return signed;
+    }
+
+    const legacySigned = this.tryParseLegacySignedState(stateParam);
+    if (legacySigned) {
+      return legacySigned;
     }
 
     if (!stateParam.trim()) {
@@ -329,20 +345,28 @@ export class SlackOAuthService {
 
   private tryParseSignedState(stateParam: string): SlackOAuthState | null {
     try {
-      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as Partial<SignedSlackOAuthState>;
+      const decoded = JSON.parse(
+        Buffer.from(stateParam, 'base64url').toString('utf8'),
+      ) as Partial<SignedSlackOAuthState>;
       if (
         decoded.provider !== 'slack' ||
         typeof decoded.organizationId !== 'string' ||
+        typeof decoded.exp !== 'number' ||
         typeof decoded.nonce !== 'string' ||
         typeof decoded.signature !== 'string'
       ) {
         return null;
       }
+      if (decoded.exp < Date.now()) {
+        throw new BadRequestException('Expired OAuth state');
+      }
 
       const payload = {
         provider: decoded.provider,
         organizationId: decoded.organizationId,
+        userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
         returnTo: decoded.returnTo === 'mobile' ? ('mobile' as const) : undefined,
+        exp: decoded.exp,
         nonce: decoded.nonce,
       };
       const expected = this.signPayload(payload);
@@ -352,6 +376,7 @@ export class SlackOAuthService {
 
       return {
         organizationId: decoded.organizationId,
+        userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
         returnTo: decoded.returnTo === 'mobile' ? 'mobile' : undefined,
       };
     } catch (error) {
@@ -362,10 +387,43 @@ export class SlackOAuthService {
     }
   }
 
+  private tryParseLegacySignedState(stateParam: string): SlackOAuthState | null {
+    if (!stateParam.includes('.')) {
+      return null;
+    }
+    if (!this.stateSecret) {
+      throw new BadRequestException('Slack OAuth state signing is not configured');
+    }
+
+    const [payload, signature] = stateParam.split('.');
+    if (!payload || !signature) {
+      throw new BadRequestException('Invalid Slack OAuth state');
+    }
+    const expected = createHmac('sha256', this.stateSecret).update(payload).digest('base64url');
+    if (!this.secureEquals(signature, expected)) {
+      throw new BadRequestException('Invalid Slack OAuth state');
+    }
+
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      organizationId?: string;
+      userId?: string;
+      exp?: number;
+    };
+    if (
+      !parsed.organizationId ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp < Date.now()
+    ) {
+      throw new BadRequestException('Expired Slack OAuth state');
+    }
+    return { organizationId: parsed.organizationId, userId: parsed.userId };
+  }
+
   private signPayload(payload: Omit<SignedSlackOAuthState, 'signature'>): string {
-    return createHmac('sha256', this.hmacSecret)
-      .update(JSON.stringify(payload))
-      .digest('hex');
+    if (!this.stateSecret) {
+      throw new BadRequestException('Slack OAuth state signing is not configured');
+    }
+    return createHmac('sha256', this.stateSecret).update(JSON.stringify(payload)).digest('hex');
   }
 
   private secureEquals(a: string, b: string): boolean {

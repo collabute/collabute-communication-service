@@ -80,7 +80,7 @@ describe('InternalServiceGuard', () => {
     });
   });
 
-  describe('when INTERNAL_SERVICE_KEY is not configured (dev mode)', () => {
+  describe('when INTERNAL_SERVICE_KEY is not configured', () => {
     beforeEach(async () => {
       const module: TestingModule = await Test.createTestingModule({
         providers: [
@@ -98,18 +98,21 @@ describe('InternalServiceGuard', () => {
       void module.get(ConfigService);
     });
 
-    it('allows request without service key in dev mode', () => {
+    it('throws UnauthorizedException instead of failing open', () => {
       const context = createMockExecutionContext({
         'x-organization-id': 'org-123',
       });
 
-      expect(guard.canActivate(context)).toBe(true);
+      expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
+      expect(() => guard.canActivate(context)).toThrow(
+        'Internal service authentication is not configured',
+      );
     });
 
-    it('allows request without any headers in dev mode', () => {
+    it('throws UnauthorizedException without any headers', () => {
       const context = createMockExecutionContext({});
 
-      expect(guard.canActivate(context)).toBe(true);
+      expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
     });
   });
 });
