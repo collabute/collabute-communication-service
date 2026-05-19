@@ -6,6 +6,7 @@ import { SlackInternalService } from './slack-internal.service';
 import { InternalServiceGuard } from '../../common/guards';
 import { SlackDecisionExtractorService } from '../../context-graph/slack-decision-extractor.service';
 import { SlackProactiveService } from '../slack-proactive.service';
+import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 import type {
   SlackConversationsResult,
   SlackSearchMessagesResult,
@@ -93,6 +94,10 @@ describe('SlackInternalController', () => {
     },
     warnings: [],
   };
+
+  it('bypasses the global user-context guard and relies on service-key auth', () => {
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, SlackInternalController)).toBe(true);
+  });
 
   beforeEach(async () => {
     const mockSlackInternalService = {

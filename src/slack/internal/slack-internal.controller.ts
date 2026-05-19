@@ -20,6 +20,7 @@ import {
   InternalSlackProactiveTriggerSchema,
   type InternalSlackProactiveTriggerInput,
 } from '../slack.types';
+import { Public } from '../../common';
 
 interface ExtractDecisionsDto {
   organizationId: string;
@@ -41,6 +42,7 @@ interface ProactiveScanBody {
  * - x-organization-id header (data scoping)
  */
 @Controller('internal/slack')
+@Public()
 @UseGuards(InternalServiceGuard)
 export class SlackInternalController {
   constructor(

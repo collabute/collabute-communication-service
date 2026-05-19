@@ -90,8 +90,20 @@ export class SlackInternalService {
     try {
       const workspaceStatus = await this.slackApi.getWorkspaceConnectionStatus(organizationId);
       if (!workspaceStatus) {
+        this.logger.warn('Internal Slack status check returned not connected', {
+          organizationId,
+          reason: 'workspace_not_found',
+        });
         return { isConnected: false };
       }
+
+      this.logger.log('Internal Slack status check returned connected', {
+        organizationId,
+        hasCapabilities: Boolean(workspaceStatus.capabilities),
+        warningCount: workspaceStatus.warnings?.length ?? 0,
+        canReadPublicChannels: workspaceStatus.capabilities?.canReadPublicChannels ?? null,
+        canReadPrivateChannels: workspaceStatus.capabilities?.canReadPrivateChannels ?? null,
+      });
 
       return {
         isConnected: true,
@@ -100,7 +112,10 @@ export class SlackInternalService {
         warnings: workspaceStatus.warnings,
       };
     } catch (error) {
-      this.logger.error(`Failed to check Slack connection status: ${error}`);
+      this.logger.error('Failed to check Slack connection status', {
+        organizationId,
+        message: error instanceof Error ? error.message : 'Unknown error',
+      });
       return { isConnected: false, error: 'Failed to check status' };
     }
   }
@@ -189,13 +204,22 @@ export class SlackInternalService {
   async listChannels(organizationId: string, includePrivate = true): Promise<SlackChannelsResult> {
     try {
       const channels = await this.slackApi.listChannels(organizationId, includePrivate);
+      this.logger.log('Internal Slack channel list returned channels', {
+        organizationId,
+        includePrivate,
+        channelCount: channels.length,
+      });
       return {
         type: 'slack_channels',
         channels,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      this.logger.error(`Failed to list channels: ${message}`);
+      this.logger.error('Failed to list channels', {
+        organizationId,
+        includePrivate,
+        message,
+      });
       return {
         type: 'slack_channels',
         channels: [],

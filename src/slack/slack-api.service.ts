@@ -245,9 +245,7 @@ export class SlackApiService {
 
       // Slack may return success for a mixed-type probe even without groups:read,
       // silently omitting private channels. Check actual results to confirm private channel access.
-      const hasPrivateChannel = (result.channels ?? []).some(
-        (ch) => ch.is_private === true,
-      );
+      const hasPrivateChannel = (result.channels ?? []).some((ch) => ch.is_private === true);
       const capabilities = {
         canReadPublicChannels: true,
         canReadPrivateChannels: hasPrivateChannel,
@@ -312,17 +310,30 @@ export class SlackApiService {
   ): Promise<SlackWorkspaceConnectionStatus | null> {
     const workspace = await this.getWorkspaceByOrganizationId(organizationId);
     if (!workspace) {
+      this.logger.warn('Slack status check found no workspace for organization', {
+        organizationId,
+      });
       return null;
     }
 
     let capabilities = this.normalizeWorkspaceCapabilities(workspace);
+    this.logger.log('Slack status check loaded workspace', {
+      organizationId,
+      workspaceId: workspace.id,
+      hasStoredCapabilities: Boolean(capabilities),
+      hasGrantedBotScopes: Boolean(workspace.grantedBotScopes?.length),
+    });
 
     if (!capabilities) {
       try {
         capabilities = await this.syncLegacyWorkspaceChannelAccessCapabilities(workspace);
       } catch (error) {
         const errorDetails = extractSlackErrorDetails(error);
-        this.logger.warn(`Failed to sync Slack workspace capabilities: ${errorDetails}`);
+        this.logger.warn('Failed to sync Slack workspace capabilities', {
+          organizationId,
+          workspaceId: workspace.id,
+          error: errorDetails,
+        });
         return {
           workspaceId: workspace.teamId,
           workspaceName: workspace.teamName,
@@ -333,12 +344,21 @@ export class SlackApiService {
       }
     }
 
+    const warnings = buildChannelAccessWarnings(capabilities);
+    this.logger.log('Slack status check resolved workspace capabilities', {
+      organizationId,
+      workspaceId: workspace.id,
+      canReadPublicChannels: capabilities.canReadPublicChannels,
+      canReadPrivateChannels: capabilities.canReadPrivateChannels,
+      warningCount: warnings.length,
+    });
+
     return {
       workspaceId: workspace.teamId,
       workspaceName: workspace.teamName,
       installedAt: workspace.createdAt,
       capabilities,
-      warnings: buildChannelAccessWarnings(capabilities),
+      warnings,
     };
   }
 
@@ -450,8 +470,24 @@ export class SlackApiService {
       );
 
       if (!result.ok || !result.channels) {
+        this.logger.warn('Slack channel list returned no usable channels payload', {
+          organizationId,
+          workspaceId,
+          operationName,
+          ok: Boolean(result.ok),
+          hasChannelsPayload: Boolean(result.channels),
+        });
         throw new BadRequestException('Slack API returned empty channel list');
       }
+
+      this.logger.log('Slack channel list completed', {
+        organizationId,
+        workspaceId,
+        operationName,
+        channelCount: result.channels.length,
+        includePrivateRequested: includePrivate,
+        includePrivateUsed: shouldIncludePrivate,
+      });
 
       return result.channels.map((channel) => ({
         id: channel.id ?? '',
