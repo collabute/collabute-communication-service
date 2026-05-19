@@ -28,6 +28,9 @@ export interface SlackSearchMessagesResult {
 export interface SlackChannelsResult {
   type: 'slack_channels';
   channels: SlackChannel[];
+  channelCount?: number;
+  readableChannelCount?: number;
+  skippedChannelCount?: number;
   error?: string;
 }
 
@@ -204,14 +207,26 @@ export class SlackInternalService {
   async listChannels(organizationId: string, includePrivate = true): Promise<SlackChannelsResult> {
     try {
       const channels = await this.slackApi.listChannels(organizationId, includePrivate);
-      this.logger.log('Internal Slack channel list returned channels', {
+      const readableChannels = channels.filter((channel) => channel.isMember);
+      const skippedChannelCount = channels.length - readableChannels.length;
+
+      this.logger.log('Internal Slack channel list returned readable channels', {
         organizationId,
         includePrivate,
         channelCount: channels.length,
+        readableChannelCount: readableChannels.length,
+        skippedChannelCount,
       });
+
       return {
         type: 'slack_channels',
-        channels,
+        channels: readableChannels,
+        channelCount: channels.length,
+        readableChannelCount: readableChannels.length,
+        skippedChannelCount,
+        ...(channels.length > 0 && readableChannels.length === 0
+          ? { error: 'No readable Slack channels found. Invite the bot to a channel first.' }
+          : {}),
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';

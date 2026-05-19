@@ -259,14 +259,24 @@ describe('SlackInternalService', () => {
       name: 'secret',
       isPrivate: true,
     };
+    const nonMemberChannel: SlackChannel = {
+      ...mockChannel,
+      id: 'C789',
+      name: 'all-collabute',
+      isPrivate: false,
+      isMember: false,
+    };
 
-    it('returns all channels when includePrivate is true', async () => {
-      slackApi.listChannels.mockResolvedValue([publicChannel, privateChannel]);
+    it('returns only readable channels when includePrivate is true', async () => {
+      slackApi.listChannels.mockResolvedValue([publicChannel, privateChannel, nonMemberChannel]);
 
       const result = await service.listChannels(organizationId, true);
 
       expect(result.type).toBe('slack_channels');
-      expect(result.channels).toHaveLength(2);
+      expect(result.channels).toEqual([publicChannel, privateChannel]);
+      expect(result.channelCount).toBe(3);
+      expect(result.readableChannelCount).toBe(2);
+      expect(result.skippedChannelCount).toBe(1);
       expect(result.error).toBeUndefined();
     });
 
@@ -278,6 +288,20 @@ describe('SlackInternalService', () => {
       expect(result.channels).toHaveLength(1);
       expect(result.channels[0].name).toBe('general');
       expect(slackApi.listChannels).toHaveBeenCalledWith(organizationId, false);
+    });
+
+    it('returns an actionable error when no channels are readable', async () => {
+      slackApi.listChannels.mockResolvedValue([nonMemberChannel]);
+
+      const result = await service.listChannels(organizationId, true);
+
+      expect(result.channels).toEqual([]);
+      expect(result.channelCount).toBe(1);
+      expect(result.readableChannelCount).toBe(0);
+      expect(result.skippedChannelCount).toBe(1);
+      expect(result.error).toBe(
+        'No readable Slack channels found. Invite the bot to a channel first.',
+      );
     });
 
     it('returns error when listing fails', async () => {
