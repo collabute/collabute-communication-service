@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { SlackApiService } from '../slack-api.service';
 import {
   MeetingServiceClient,
@@ -32,6 +33,9 @@ interface ProcessMessageData {
   history: ConversationMessage[];
 }
 
+/** Rate limit Redis key prefix */
+const RATE_KEY_PREFIX = 'agent_rate:';
+
 /**
  * Slack AI Agent Service
  *
@@ -47,12 +51,21 @@ export class SlackAgentService {
   // TTL for conversation mapping (7 days)
   private readonly CONV_TTL = 7 * 24 * 60 * 60;
 
+  /** Max messages per user per rate limit window */
+  private readonly rateLimitMax: number;
+  /** Rate limit sliding window in seconds */
+  private readonly rateLimitWindow: number;
+
   constructor(
     private readonly slackApi: SlackApiService,
     private readonly meetingClient: MeetingServiceClient,
     private readonly redis: RedisService,
     private readonly contextPublisher: ContextPublisherService,
-  ) {}
+    private readonly configService: ConfigService,
+  ) {
+    this.rateLimitMax = this.configService.get<number>('AGENT_RATE_LIMIT_MAX', 20);
+    this.rateLimitWindow = this.configService.get<number>('AGENT_RATE_LIMIT_WINDOW', 3600);
+  }
 
   /**
    * Handle assistant_thread_started event
@@ -97,11 +110,32 @@ export class SlackAgentService {
     const workspace = await this.slackApi.getWorkspaceByTeamId(teamId);
     if (!workspace) {
       this.logger.warn(`No workspace found for team ${teamId}`);
+      // 7c: Send friendly error instead of silent return
+      await this.slackApi.sendMessage(
+        '', // Will fail gracefully if no org
+        channelId,
+        'Slack integration is not configured for your organization. Please ask your admin to connect Slack in Settings.',
+        { threadTs: threadTs ?? eventTs },
+      ).catch(() => {
+        // Can't send without org — truly nothing to do
+      });
       return;
     }
 
     const organizationId = workspace.organizationId;
     const messageThreadTs = threadTs ?? eventTs;
+
+    // 7a: Check rate limit before processing
+    const isRateLimited = await this.checkRateLimit(organizationId, userId);
+    if (isRateLimited) {
+      await this.slackApi.sendMessage(
+        organizationId,
+        channelId,
+        `You've reached the message limit (${this.rateLimitMax} messages per ${Math.round(this.rateLimitWindow / 60)} minutes). Please try again later.`,
+        { threadTs: messageThreadTs },
+      );
+      return;
+    }
 
     try {
       // 1. Set thinking status immediately (Slack 3-second requirement)
@@ -131,12 +165,56 @@ export class SlackAgentService {
       // Clear status and send error message
       await this.slackApi.setAssistantThreadStatus(organizationId, channelId, messageThreadTs, '');
 
+      // 7c: User-friendly error on any failure
       await this.slackApi.sendMessage(
         organizationId,
         channelId,
-        "I'm sorry, I encountered an error processing your request. Please try again.",
+        'Something went wrong processing your request. Please try again.',
         { threadTs: messageThreadTs },
       );
+    }
+  }
+
+  /**
+   * Invalidate conversation ID for a thread (7d: context change)
+   */
+  async invalidateConversation(
+    organizationId: string,
+    channelId: string,
+    threadTs: string,
+  ): Promise<void> {
+    if (!this.redis.isAvailable()) return;
+
+    const key = this.buildConversationKey(organizationId, channelId, threadTs);
+    try {
+      await this.redis.del(key);
+      this.logger.debug(`Invalidated conversation: ${key}`);
+    } catch (error) {
+      this.logger.warn('Failed to invalidate conversation ID', error);
+    }
+  }
+
+  /**
+   * 7a: Check and increment rate limit for a user.
+   * Returns true if rate limited.
+   */
+  private async checkRateLimit(
+    organizationId: string,
+    userId: string,
+  ): Promise<boolean> {
+    if (!this.redis.isAvailable()) return false;
+
+    const key = `${RATE_KEY_PREFIX}${organizationId}:${userId}`;
+    try {
+      const count = await this.redis.incr(key);
+      if (count === 1) {
+        // First message in window — set expiry
+        await this.redis.expire(key, this.rateLimitWindow);
+      }
+      return count > this.rateLimitMax;
+    } catch (error) {
+      this.logger.warn('Rate limit check failed', error);
+      return false; // Fail open
     }
   }
 
