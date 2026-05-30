@@ -22,6 +22,12 @@ import type {
 describe('SlackInternalController', () => {
   let controller: SlackInternalController;
   let slackInternal: jest.Mocked<SlackInternalService>;
+  let slackProactive: {
+    run: jest.Mock;
+    runOwnerNudgeReminderScan: jest.Mock;
+    runNoResponseFollowUpScan: jest.Mock;
+    createBlockerTicketSuggestion: jest.Mock;
+  };
 
   const organizationId = 'org-123';
 
@@ -112,6 +118,13 @@ describe('SlackInternalController', () => {
       sendMessage: jest.fn(),
     };
 
+    slackProactive = {
+      run: jest.fn(),
+      runOwnerNudgeReminderScan: jest.fn(),
+      runNoResponseFollowUpScan: jest.fn(),
+      createBlockerTicketSuggestion: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SlackInternalController],
       providers: [
@@ -119,11 +132,7 @@ describe('SlackInternalController', () => {
         { provide: SlackDecisionExtractorService, useValue: { extractFromThread: jest.fn() } },
         {
           provide: SlackProactiveService,
-          useValue: {
-            run: jest.fn(),
-            runOwnerNudgeReminderScan: jest.fn(),
-            runNoResponseFollowUpScan: jest.fn(),
-          },
+          useValue: slackProactive,
         },
         { provide: ConfigService, useValue: { get: () => undefined } },
       ],
@@ -539,6 +548,57 @@ describe('SlackInternalController', () => {
           text: maxText,
         }),
       ).resolves.toBeDefined();
+    });
+  });
+
+  describe('createBlockerTicketSuggestion', () => {
+    it('returns a slack draft with ticket metadata', async () => {
+      slackProactive.createBlockerTicketSuggestion.mockResolvedValue({
+        slackSuggestionId: 'suggestion_1',
+        recipientName: 'engineering',
+        recipientType: 'channel',
+        message:
+          'Logged API dependency blocked as <https://linear.app/acme/issue/PROJ-123|PROJ-123>.',
+        whySuggested: 'Ticket was created from a guided blocker escalation.',
+      });
+
+      const result = await controller.createBlockerTicketSuggestion(organizationId, {
+        userId: 'user_1',
+        sessionId: 'session_1',
+        ticketKey: 'PROJ-123',
+        ticketUrl: 'https://linear.app/acme/issue/PROJ-123',
+        ticketTitle: 'Unblock vendor API integration',
+        blockerTitle: 'API dependency blocked',
+        meetingTitle: 'Sprint planning',
+      });
+
+      expect(result.slackSuggestionId).toBe('suggestion_1');
+      expect(result.message).toContain('PROJ-123');
+      expect(slackProactive.createBlockerTicketSuggestion).toHaveBeenCalledWith({
+        organizationId,
+        userId: 'user_1',
+        sessionId: 'session_1',
+        ticketKey: 'PROJ-123',
+        ticketUrl: 'https://linear.app/acme/issue/PROJ-123',
+        ticketTitle: 'Unblock vendor API integration',
+        blockerTitle: 'API dependency blocked',
+        meetingTitle: 'Sprint planning',
+      });
+    });
+
+    it('throws when the proactive service cannot resolve a recipient', async () => {
+      slackProactive.createBlockerTicketSuggestion.mockResolvedValue(null);
+
+      await expect(
+        controller.createBlockerTicketSuggestion(organizationId, {
+          userId: 'user_1',
+          sessionId: 'session_1',
+          ticketKey: 'PROJ-123',
+          ticketUrl: 'https://linear.app/acme/issue/PROJ-123',
+          ticketTitle: 'Unblock vendor API integration',
+          blockerTitle: 'API dependency blocked',
+        }),
+      ).rejects.toThrow('Unable to create Slack suggestion for blocker ticket');
     });
   });
 });

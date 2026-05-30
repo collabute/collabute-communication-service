@@ -20,6 +20,7 @@ import {
   InternalSlackProactiveTriggerSchema,
   type InternalSlackProactiveTriggerInput,
 } from '../slack.types';
+import { z } from 'zod';
 import { Public } from '../../common';
 
 interface ExtractDecisionsDto {
@@ -32,6 +33,16 @@ interface ExtractDecisionsDto {
 interface ProactiveScanBody {
   organizationId?: string;
 }
+
+const BlockerTicketSuggestionSchema = z.object({
+  userId: z.string().min(1),
+  sessionId: z.string().min(1),
+  ticketKey: z.string().min(1),
+  ticketUrl: z.string().url(),
+  ticketTitle: z.string().min(1),
+  blockerTitle: z.string().min(1),
+  meetingTitle: z.string().optional(),
+});
 
 /**
  * Internal API endpoints for Slack data access.
@@ -299,5 +310,39 @@ export class SlackInternalController {
     const organizationId =
       body.organizationId ?? (organizationIdHeader === 'system' ? undefined : organizationIdHeader);
     return this.proactiveService.runNoResponseFollowUpScan(organizationId);
+  }
+
+  @Post('suggestions/blocker-ticket')
+  async createBlockerTicketSuggestion(
+    @Headers('x-organization-id') organizationId: string,
+    @Body() body: unknown,
+  ) {
+    if (!organizationId) {
+      throw new BadRequestException('x-organization-id header is required');
+    }
+
+    const parsed = BlockerTicketSuggestionSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((issue) => issue.message).join('; '),
+      );
+    }
+
+    const result = await this.proactiveService.createBlockerTicketSuggestion({
+      organizationId,
+      userId: parsed.data.userId,
+      sessionId: parsed.data.sessionId,
+      ticketKey: parsed.data.ticketKey,
+      ticketUrl: parsed.data.ticketUrl,
+      ticketTitle: parsed.data.ticketTitle,
+      blockerTitle: parsed.data.blockerTitle,
+      meetingTitle: parsed.data.meetingTitle,
+    });
+
+    if (!result) {
+      throw new BadRequestException('Unable to create Slack suggestion for blocker ticket');
+    }
+
+    return result;
   }
 }

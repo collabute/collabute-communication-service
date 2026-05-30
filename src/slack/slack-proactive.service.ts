@@ -383,6 +383,90 @@ export class SlackProactiveService {
     return { evaluated, created, replied };
   }
 
+  async createBlockerTicketSuggestion(input: {
+    organizationId: string;
+    userId: string;
+    sessionId: string;
+    ticketKey: string;
+    ticketUrl: string;
+    ticketTitle: string;
+    blockerTitle: string;
+    meetingTitle?: string;
+  }): Promise<{
+    slackSuggestionId: string;
+    recipientName: string;
+    recipientType: 'user' | 'channel';
+    message: string;
+    whySuggested: string;
+  } | null> {
+    const recipient = await this.resolveRecipient(input.organizationId, 'channel');
+    if (!recipient) return null;
+
+    const meetingLine = input.meetingTitle ? `From *${input.meetingTitle}*. ` : '';
+    const message = [
+      '*Blocker escalated — ticket created*',
+      `${meetingLine}Logged *${input.blockerTitle}* as <${input.ticketUrl}|${input.ticketKey}>.`,
+      `Can someone own the next step on *${input.ticketTitle}*?`,
+    ].join('\n');
+
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const whySuggested =
+      'Ticket was created from a guided blocker escalation. Review before notifying the team.';
+
+    const [created] = await this.drizzle.db
+      .insert(slackSuggestions)
+      .values({
+        organizationId: input.organizationId,
+        userId: input.userId,
+        trigger: 'blocker.ticket_created',
+        contextType: 'blocker',
+        contextId: input.sessionId,
+        suggestionType: recipient.type === 'channel' ? 'channel' : 'dm',
+        recipientId: recipient.id,
+        recipientName: recipient.name,
+        recipientType: recipient.type,
+        message,
+        messageBlocks: null,
+        status: 'pending',
+        relevanceScore: 0.92,
+        aiReasoning: whySuggested,
+        metadata: {
+          source: 'blocker_escalation_flow',
+          ticketKey: input.ticketKey,
+          ticketUrl: input.ticketUrl,
+          ticketTitle: input.ticketTitle,
+          blockerTitle: input.blockerTitle,
+          meetingTitle: input.meetingTitle ?? null,
+          sessionId: input.sessionId,
+        },
+        expiresAt,
+      })
+      .returning({
+        id: slackSuggestions.id,
+        message: slackSuggestions.message,
+      });
+
+    await inngest.send({
+      name: INNGEST_EVENTS.SUGGESTION_CREATED,
+      data: {
+        suggestionId: created.id,
+        organizationId: input.organizationId,
+        userId: input.userId,
+        contextType: 'blocker',
+        contextId: input.sessionId,
+        preview: created.message.slice(0, 100),
+      },
+    });
+
+    return {
+      slackSuggestionId: created.id,
+      recipientName: recipient.name,
+      recipientType: recipient.type,
+      message: created.message,
+      whySuggested,
+    };
+  }
+
   private async buildDraftSuggestion(
     organizationId: string,
     userId: string,
