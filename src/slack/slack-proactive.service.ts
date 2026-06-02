@@ -54,6 +54,16 @@ const DEFAULT_PROACTIVE_CONFIG: SlackProactiveConfig = {
 
 const DEDUPE_WINDOW_SECONDS = 60 * 60 * 24;
 
+// Slack mrkdwn requires escaping these three characters in interpolated text
+// so user-controlled values cannot inject links or break formatting.
+// https://api.slack.com/reference/surfaces/formatting#escaping
+function escapeSlackText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 @Injectable()
 export class SlackProactiveService {
   private readonly logger = new Logger(SlackProactiveService.name);
@@ -218,6 +228,13 @@ export class SlackProactiveService {
         contextId: slackSuggestions.contextId,
         message: slackSuggestions.message,
       });
+
+    if (!created) {
+      this.logger.error(
+        `Failed to create proactive suggestion (${input.proactiveType}) for org ${organizationId}`,
+      );
+      return { success: false, reason: 'Failed to persist proactive suggestion' };
+    }
 
     await this.setRecentMarker(
       organizationId,
@@ -402,16 +419,48 @@ export class SlackProactiveService {
     const recipient = await this.resolveRecipient(input.organizationId, 'channel');
     if (!recipient) return null;
 
-    const meetingLine = input.meetingTitle ? `From *${input.meetingTitle}*. ` : '';
+    const whySuggested =
+      'Ticket was created from a guided blocker escalation. Review before notifying the team.';
+
+    // Idempotency: a retried escalation for the same session must not create a
+    // duplicate suggestion (and re-fire the SUGGESTION_CREATED event).
+    const [existing] = await this.drizzle.db
+      .select({
+        id: slackSuggestions.id,
+        message: slackSuggestions.message,
+        recipientName: slackSuggestions.recipientName,
+        recipientType: slackSuggestions.recipientType,
+      })
+      .from(slackSuggestions)
+      .where(
+        and(
+          eq(slackSuggestions.organizationId, input.organizationId),
+          eq(slackSuggestions.contextType, 'blocker'),
+          eq(slackSuggestions.contextId, input.sessionId),
+          eq(slackSuggestions.trigger, 'blocker.ticket_created'),
+        ),
+      )
+      .limit(1);
+    if (existing) {
+      return {
+        slackSuggestionId: existing.id,
+        recipientName: existing.recipientName,
+        recipientType: existing.recipientType as 'user' | 'channel',
+        message: existing.message,
+        whySuggested,
+      };
+    }
+
+    const meetingLine = input.meetingTitle
+      ? `From *${escapeSlackText(input.meetingTitle)}*. `
+      : '';
     const message = [
       '*Blocker escalated — ticket created*',
-      `${meetingLine}Logged *${input.blockerTitle}* as <${input.ticketUrl}|${input.ticketKey}>.`,
-      `Can someone own the next step on *${input.ticketTitle}*?`,
+      `${meetingLine}Logged *${escapeSlackText(input.blockerTitle)}* as <${input.ticketUrl}|${escapeSlackText(input.ticketKey)}>.`,
+      `Can someone own the next step on *${escapeSlackText(input.ticketTitle)}*?`,
     ].join('\n');
 
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const whySuggested =
-      'Ticket was created from a guided blocker escalation. Review before notifying the team.';
 
     const [created] = await this.drizzle.db
       .insert(slackSuggestions)
@@ -445,6 +494,13 @@ export class SlackProactiveService {
         id: slackSuggestions.id,
         message: slackSuggestions.message,
       });
+
+    if (!created) {
+      this.logger.error(
+        `Failed to create blocker ticket suggestion for session ${input.sessionId}`,
+      );
+      return null;
+    }
 
     await inngest.send({
       name: INNGEST_EVENTS.SUGGESTION_CREATED,
@@ -517,12 +573,21 @@ export class SlackProactiveService {
 
     const decisions = (meeting.decisions ?? []).slice(0, 3);
     const actionItems = (meeting.actionItems ?? []).slice(0, 3);
-    const lines = [`*Meeting recap: ${meeting.title}*`, meeting.summary];
+    const lines = [
+      `*Meeting recap: ${escapeSlackText(meeting.title)}*`,
+      escapeSlackText(meeting.summary),
+    ];
     if (decisions.length > 0) {
-      lines.push(['*Decisions*', ...decisions.map((d) => `- ${d}`)].join('\n'));
+      lines.push(
+        ['*Decisions*', ...decisions.map((d) => `- ${escapeSlackText(d)}`)].join('\n'),
+      );
     }
     if (actionItems.length > 0) {
-      lines.push(['*Next steps*', ...actionItems.map((item) => `- ${item.text}`)].join('\n'));
+      lines.push(
+        ['*Next steps*', ...actionItems.map((item) => `- ${escapeSlackText(item.text)}`)].join(
+          '\n',
+        ),
+      );
     }
 
     return {
@@ -566,7 +631,7 @@ export class SlackProactiveService {
       recipientType: 'user',
       recipientId: recipient.id,
       recipientName: recipient.name,
-      message: `Quick reminder on *${taskLabel}*: could you post an update or revised due date?`,
+      message: `Quick reminder on *${escapeSlackText(taskLabel)}*: could you post an update or revised due date?`,
       priority: 'medium',
       whySuggested:
         'Owner nudge window matched (due soon/overdue) and reminder throttle allows one nudge.',
@@ -602,7 +667,7 @@ export class SlackProactiveService {
       message: [
         `*Blocker alert (${severity})*`,
         evidenceSnippet
-          ? `Evidence: "${evidenceSnippet}"`
+          ? `Evidence: "${escapeSlackText(evidenceSnippet)}"`
           : 'A blocker signal was detected and may impact delivery timeline.',
         'Please review and assign an owner for resolution.',
       ].join('\n'),
@@ -649,7 +714,7 @@ export class SlackProactiveService {
       recipientName: recipient.name,
       message: [
         '*Decision broadcast draft*',
-        `Decision: ${decision}`,
+        `Decision: ${escapeSlackText(decision)}`,
         'Owner: (add owner)',
         'Next step: (add next step and due date)',
       ].join('\n'),
