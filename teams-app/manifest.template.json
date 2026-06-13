@@ -1,0 +1,78 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "${TEAMS_APP_ID}",
+  "developer": {
+    "name": "Collabute",
+    "websiteUrl": "https://collabute.com",
+    "privacyUrl": "https://collabute.com/privacy",
+    "termsOfUseUrl": "https://collabute.com/terms"
+  },
+  "name": {
+    "short": "Collabute",
+    "full": "Collabute — AI meeting and task assistant"
+  },
+  "description": {
+    "short": "Share meeting insights and turn channel messages into tasks.",
+    "full": "Collabute connects your Microsoft Teams workspace to Collabute. Share meeting summaries to channels and chats, monitor channels for tasks, decisions and blockers, and chat with the Collabute AI assistant."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#1A1A2E",
+  "bots": [
+    {
+      "botId": "${TEAMS_APP_ID}",
+      "scopes": ["team", "groupChat", "personal"],
+      "supportsFiles": false,
+      "isNotificationOnly": false,
+      "commandLists": [
+        {
+          "scopes": ["team", "groupChat", "personal"],
+          "commands": [
+            { "title": "tasks", "description": "List your open Collabute tasks" },
+            { "title": "task", "description": "Create a task: task <title>" },
+            { "title": "standup", "description": "Post your daily standup summary" },
+            { "title": "help", "description": "Show available Collabute commands" }
+          ]
+        }
+      ]
+    }
+  ],
+  "composeExtensions": [
+    {
+      "botId": "${TEAMS_APP_ID}",
+      "commands": [
+        {
+          "id": "createTaskFromMessage",
+          "type": "action",
+          "title": "Create Collabute task",
+          "description": "Create a Collabute task from this message",
+          "context": ["message"],
+          "fetchTask": true
+        }
+      ]
+    }
+  ],
+  "permissions": ["identity", "messageTeamMembers"],
+  "validDomains": ["${GATEWAY_DOMAIN}"],
+  "webApplicationInfo": {
+    "id": "${TEAMS_APP_ID}",
+    "resource": "https://collabute.com"
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        { "name": "ChannelMessage.Read.Group", "type": "Application" },
+        { "name": "ChannelMessage.Send.Group", "type": "Application" },
+        { "name": "ChatMessage.Read.Chat", "type": "Application" },
+        { "name": "Member.Read.Group", "type": "Application" },
+        { "name": "TeamMember.Read.Group", "type": "Application" },
+        { "name": "ChannelSettings.Read.Group", "type": "Application" },
+        { "name": "TeamSettings.Read.Group", "type": "Application" }
+      ]
+    }
+  }
+}

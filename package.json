@@ -26,11 +26,17 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "teams:package": "tsx teams-app/build-package.ts",
+    "teams:package:dev": "ENV_FILE=.env.development pnpm run teams:package",
+    "teams:package:staging": "ENV_FILE=.env.staging pnpm run teams:package",
+    "teams:package:prod": "ENV_FILE=.env.production pnpm run teams:package",
+    "posthog:chat-sdk-flags": "bash scripts/posthog-chat-sdk-flags.sh"
   },
   "dependencies": {
     "@chat-adapter/slack": "4.18.0",
     "@chat-adapter/state-redis": "4.18.0",
+    "@chat-adapter/teams": "4.18.0",
     "@nestjs/common": "^11.1.19",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.1.19",
@@ -49,6 +55,7 @@
     "express": "^5.2.1",
     "inngest": "^3.54.1",
     "ioredis": "^5.10.1",
+    "jose": "^6.2.3",
     "nestjs-pino": "^4.6.1",
     "pg": "^8.20.0",
     "pino": "^10.3.1",

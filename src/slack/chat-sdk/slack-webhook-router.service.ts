@@ -88,7 +88,7 @@ export class SlackWebhookRouterService {
     }
 
     const workspace = await this.principalResolver.getWorkspace(summary.teamId);
-    const enabled = this.featureFlags.isEnabledFor({
+    const enabled = await this.featureFlags.isEnabledFor({
       organizationId: workspace?.organizationId,
       teamId: summary.teamId,
     });

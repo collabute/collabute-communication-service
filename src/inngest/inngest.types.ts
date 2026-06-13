@@ -69,6 +69,7 @@ export const INNGEST_EVENTS = {
   SUGGESTION_SENT: 'suggestion/sent',
   SUGGESTION_SKIPPED: 'suggestion/skipped',
   SLACK_PROACTIVE_TRIGGER: 'slack/proactive.trigger',
+  TEAMS_PROACTIVE_TRIGGER: 'teams/proactive.trigger',
 } as const;
 
 export type InngestEventName = (typeof INNGEST_EVENTS)[keyof typeof INNGEST_EVENTS];
@@ -135,3 +136,5 @@ export interface SlackProactiveTriggerEventData {
   evidenceSnippet?: string;
   dryRun?: boolean;
 }
+
+export type TeamsProactiveTriggerEventData = SlackProactiveTriggerEventData;

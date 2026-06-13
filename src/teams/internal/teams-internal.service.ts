@@ -1,0 +1,174 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { and, desc, eq, ilike } from 'drizzle-orm';
+import { DrizzleService, teamsChannels, teamsMessageBuffer } from '../../database';
+import { TeamsApiService } from '../teams-api.service';
+import type { TeamsChannel, TeamsMessage, TeamsUser } from '../teams.types';
+
+/**
+ * Internal Teams data access for Meeting Service AI tools.
+ * Mirrors SlackInternalService: live Graph reads with a buffered-message
+ * fallback for search (Graph search needs delegated auth).
+ */
+@Injectable()
+export class TeamsInternalService {
+  private readonly logger = new Logger(TeamsInternalService.name);
+
+  constructor(
+    private readonly drizzle: DrizzleService,
+    private readonly teamsApi: TeamsApiService,
+  ) {}
+
+  async getConnectionStatus(organizationId: string): Promise<{
+    connected: boolean;
+    tenantName: string | null;
+    tenantId: string | null;
+    botInstalled: boolean;
+  }> {
+    const status = await this.teamsApi.getTenantConnectionStatus(organizationId);
+    if (!status) {
+      return { connected: false, tenantName: null, tenantId: null, botInstalled: false };
+    }
+    return {
+      connected: true,
+      tenantName: status.tenantName,
+      tenantId: status.tenantId,
+      botInstalled: status.botInstalled,
+    };
+  }
+
+  async getConversations(
+    organizationId: string,
+    teamId: string,
+    channelId: string,
+    limit: number,
+  ): Promise<{ messages: TeamsMessage[] }> {
+    const messages = await this.teamsApi.getChannelMessages(
+      organizationId,
+      teamId,
+      channelId,
+      limit,
+    );
+    return { messages };
+  }
+
+  /**
+   * Search messages. Graph message search requires delegated permissions, so
+   * this searches the monitored-message buffer (same data the batch AI sees).
+   */
+  async searchMessages(
+    organizationId: string,
+    query: string,
+    options: { channelId?: string; limit?: number } = {},
+  ): Promise<{ messages: TeamsMessage[]; total: number }> {
+    const tenant = await this.teamsApi.getTenantRecord(organizationId);
+    if (!tenant) {
+      return { messages: [], total: 0 };
+    }
+
+    const conditions = [
+      eq(teamsMessageBuffer.tenantRecordId, tenant.id),
+      ilike(teamsMessageBuffer.text, `%${query}%`),
+    ];
+    if (options.channelId) {
+      conditions.push(eq(teamsMessageBuffer.channelId, options.channelId));
+    }
+
+    const rows = await this.drizzle.db
+      .select()
+      .from(teamsMessageBuffer)
+      .where(and(...conditions))
+      .orderBy(desc(teamsMessageBuffer.createdAt))
+      .limit(options.limit ?? 20);
+
+    return {
+      messages: rows.map((row) => ({
+        id: row.messageId,
+        text: row.text,
+        userId: row.aadUserId,
+        teamId: row.teamId ?? undefined,
+        channelId: row.channelId,
+        replyToId: row.replyToId ?? undefined,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total: rows.length,
+    };
+  }
+
+  async listChannels(organizationId: string): Promise<{ channels: TeamsChannel[] }> {
+    const tenant = await this.teamsApi.getTenantRecord(organizationId);
+    if (!tenant) {
+      return { channels: [] };
+    }
+
+    // Prefer the synced cache (fast, includes appInstalled); fall back to Graph.
+    const cached = await this.drizzle.db
+      .select()
+      .from(teamsChannels)
+      .where(eq(teamsChannels.tenantRecordId, tenant.id));
+
+    if (cached.length > 0) {
+      return {
+        channels: cached.map((channel) => ({
+          id: channel.channelId,
+          teamId: channel.teamId,
+          teamName: channel.teamName ?? undefined,
+          name: channel.channelName,
+          channelType: channel.channelType as TeamsChannel['channelType'],
+          appInstalled: channel.appInstalled,
+        })),
+      };
+    }
+
+    const live = await this.teamsApi.listChannels(organizationId).catch(() => []);
+    return { channels: live };
+  }
+
+  async getChannelInfo(
+    organizationId: string,
+    teamId: string,
+    channelId: string,
+  ): Promise<{ channel: TeamsChannel | null }> {
+    const channel = await this.teamsApi.getChannelInfo(organizationId, teamId, channelId);
+    return { channel };
+  }
+
+  async listUsers(organizationId: string, limit: number): Promise<{ users: TeamsUser[] }> {
+    const users = await this.teamsApi.listUsers(organizationId, limit);
+    return { users };
+  }
+
+  async getUserInfo(organizationId: string, userId: string): Promise<{ user: TeamsUser | null }> {
+    const user = await this.teamsApi.getUserInfo(organizationId, userId);
+    return { user };
+  }
+
+  async getThreadReplies(
+    organizationId: string,
+    teamId: string,
+    channelId: string,
+    messageId: string,
+    limit: number,
+  ): Promise<{ messages: TeamsMessage[] }> {
+    const messages = await this.teamsApi.getMessageReplies(
+      organizationId,
+      teamId,
+      channelId,
+      messageId,
+      limit,
+    );
+    return { messages };
+  }
+
+  async sendMessage(
+    organizationId: string,
+    channelId: string,
+    text: string,
+    replyToId?: string,
+  ): Promise<{ messageId: string | null }> {
+    const messageId = await this.teamsApi.sendChannelMessage(organizationId, channelId, text, {
+      replyToId,
+    });
+    this.logger.log(`Internal Teams message sent to channel ${channelId}`);
+    return { messageId };
+  }
+}

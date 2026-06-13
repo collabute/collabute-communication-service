@@ -27,17 +27,6 @@ const booleanish = z
     );
   });
 
-const csvStringArray = z
-  .string()
-  .optional()
-  .transform((value) =>
-    value
-      ? value
-          .split(',')
-          .map((entry) => entry.trim())
-          .filter(Boolean)
-      : [],
-  );
 
 export const EnvSchema = z.object({
   // Server
@@ -56,10 +45,19 @@ export const EnvSchema = z.object({
   SLACK_SIGNING_SECRET: z.string().optional(),
   SLACK_REDIRECT_URI: optionalUrlString,
   SLACK_SUCCESS_REDIRECT_URI: optionalUrlString,
-  SLACK_CHAT_SDK_ENABLED: booleanish.default(false),
-  SLACK_CHAT_SDK_TEAM_IDS: csvStringArray,
-  SLACK_CHAT_SDK_ORGANIZATION_IDS: csvStringArray,
+  SLACK_CHAT_SDK_FORCE_DISABLED: booleanish.default(false),
   SLACK_CHAT_SDK_USER_NAME: z.string().default('collabute'),
+
+  // Microsoft Teams (Entra app + Bot Framework)
+  TEAMS_APP_ID: z.string().optional(),
+  TEAMS_APP_SECRET: z.string().optional(),
+  TEAMS_APP_PASSWORD: z.string().optional(),
+  TEAMS_REDIRECT_URI: optionalUrlString,
+  TEAMS_SUCCESS_REDIRECT_URI: optionalUrlString,
+  TEAMS_ERROR_REDIRECT_URI: optionalUrlString,
+  TEAMS_GATEWAY_DOMAIN: z.string().optional(),
+  TEAMS_CHAT_SDK_FORCE_DISABLED: booleanish.default(false),
+  TEAMS_CHAT_SDK_USER_NAME: z.string().default('Collabute'),
 
   // Token encryption (for Slack OAuth tokens)
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
@@ -76,6 +74,7 @@ export const EnvSchema = z.object({
   // Internal service authentication
   INTERNAL_SERVICE_KEY: z.string().min(32).optional(),
   POSTHOG_PROJECT_API_KEY: z.string().optional(),
+  POSTHOG_PERSONAL_API_KEY: z.string().optional(),
   POSTHOG_HOST: optionalUrlString,
 
   // App URLs
