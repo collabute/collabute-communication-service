@@ -41,14 +41,25 @@ export class TeamsInternalService {
     teamId: string,
     channelId: string,
     limit: number,
-  ): Promise<{ messages: TeamsMessage[] }> {
-    const messages = await this.teamsApi.getChannelMessages(
-      organizationId,
-      teamId,
-      channelId,
-      limit,
-    );
-    return { messages };
+  ): Promise<{ messages: TeamsMessage[]; error?: string }> {
+    const resolved = await this.resolveTeamAndChannel(organizationId, teamId, channelId);
+    try {
+      const messages = await this.teamsApi.getChannelMessages(
+        organizationId,
+        resolved.teamId,
+        resolved.channelId,
+        limit,
+      );
+      return { messages };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`getConversations failed for org ${organizationId}: ${message}`);
+      return {
+        messages: [],
+        error:
+          'Could not read that Teams channel. Call listTeamsChannels to get the exact teamId and channelId, then retry.',
+      };
+    }
   }
 
   /**
@@ -148,15 +159,66 @@ export class TeamsInternalService {
     channelId: string,
     messageId: string,
     limit: number,
-  ): Promise<{ messages: TeamsMessage[] }> {
-    const messages = await this.teamsApi.getMessageReplies(
-      organizationId,
-      teamId,
-      channelId,
-      messageId,
-      limit,
-    );
-    return { messages };
+  ): Promise<{ messages: TeamsMessage[]; error?: string }> {
+    const resolved = await this.resolveTeamAndChannel(organizationId, teamId, channelId);
+    try {
+      const messages = await this.teamsApi.getMessageReplies(
+        organizationId,
+        resolved.teamId,
+        resolved.channelId,
+        messageId,
+        limit,
+      );
+      return { messages };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`getThreadReplies failed for org ${organizationId}: ${message}`);
+      return {
+        messages: [],
+        error:
+          'Could not read that Teams thread. Call listTeamsChannels to get the exact teamId and channelId, then retry.',
+      };
+    }
+  }
+
+  private static readonly GUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  /**
+   * The AI agent sometimes passes a team/channel *name* (e.g. "Collabute"/"General")
+   * instead of the GUID/channel id. Microsoft Graph requires a GUID teamId, so when
+   * the teamId is not already a GUID, resolve names -> ids via the live channel list.
+   * Falls back to the given values when no match is found.
+   */
+  private async resolveTeamAndChannel(
+    organizationId: string,
+    teamId: string,
+    channelId: string,
+  ): Promise<{ teamId: string; channelId: string }> {
+    if (TeamsInternalService.GUID_RE.test(teamId)) {
+      return { teamId, channelId };
+    }
+    const channels = await this.listChannels(organizationId)
+      .then((result) => result.channels)
+      .catch(() => [] as TeamsChannel[]);
+    const wantedTeam = teamId.toLowerCase();
+    const wantedChannel = channelId.toLowerCase();
+    const match =
+      channels.find(
+        (channel) =>
+          (channel.teamId === teamId || (channel.teamName ?? '').toLowerCase() === wantedTeam) &&
+          (channel.id === channelId || channel.name.toLowerCase() === wantedChannel),
+      ) ??
+      channels.find(
+        (channel) => channel.id === channelId || channel.name.toLowerCase() === wantedChannel,
+      );
+    if (match) {
+      this.logger.log(
+        `Resolved Teams name->id: team "${teamId}"/channel "${channelId}" -> ${match.teamId}/${match.id}`,
+      );
+      return { teamId: match.teamId, channelId: match.id };
+    }
+    return { teamId, channelId };
   }
 
   async sendMessage(
