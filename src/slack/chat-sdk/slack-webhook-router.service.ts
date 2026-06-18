@@ -33,6 +33,10 @@ export class SlackWebhookRouterService {
       return;
     }
 
+    // Verify the Slack signature before dispatching anywhere (SDK runtime or
+    // legacy). Forged/unsigned requests must never reach a handler.
+    this.signatureVerifier.assertValidRequest(request);
+
     let shouldUseChatSdk = false;
     try {
       shouldUseChatSdk = await this.shouldUseChatSdk(summary);
@@ -64,7 +68,6 @@ export class SlackWebhookRouterService {
       }
     }
 
-    this.signatureVerifier.assertValidRequest(request);
     const legacyResponse = await this.legacyWebhook.handle(summary);
     response.status(legacyResponse.status);
 

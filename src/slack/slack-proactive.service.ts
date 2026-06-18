@@ -64,6 +64,24 @@ function escapeSlackText(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
+// Slack `<url|text>` link markup is broken by a `>` or `|` in the URL. Only
+// accept well-formed http(s) URLs; reject anything else so a malformed/
+// attacker-controlled ticketUrl cannot break out of the link markup.
+function toSafeSlackLinkUrl(value: string): string | null {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (parsed.href.includes('>') || parsed.href.includes('|')) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 @Injectable()
 export class SlackProactiveService {
   private readonly logger = new Logger(SlackProactiveService.name);
@@ -454,9 +472,14 @@ export class SlackProactiveService {
     const meetingLine = input.meetingTitle
       ? `From *${escapeSlackText(input.meetingTitle)}*. `
       : '';
+    const safeTicketUrl = toSafeSlackLinkUrl(input.ticketUrl);
+    const ticketLabel = escapeSlackText(input.ticketKey);
+    // Fall back to plain bold text if the URL is malformed so it can never
+    // break out of the <url|text> markup.
+    const ticketLink = safeTicketUrl ? `<${safeTicketUrl}|${ticketLabel}>` : `*${ticketLabel}*`;
     const message = [
       '*Blocker escalated — ticket created*',
-      `${meetingLine}Logged *${escapeSlackText(input.blockerTitle)}* as <${input.ticketUrl}|${escapeSlackText(input.ticketKey)}>.`,
+      `${meetingLine}Logged *${escapeSlackText(input.blockerTitle)}* as ${ticketLink}.`,
       `Can someone own the next step on *${escapeSlackText(input.ticketTitle)}*?`,
     ].join('\n');
 

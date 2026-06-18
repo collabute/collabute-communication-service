@@ -14,6 +14,26 @@ const {
 const taskServiceUrl = process.env.TASK_SERVICE_URL ?? 'http://localhost:3004';
 const internalKey = process.env.INTERNAL_SERVICE_KEY;
 
+const FETCH_TIMEOUT_MS = 5000;
+
+/**
+ * fetch wrapper with an AbortController timeout so outbound calls to the task
+ * service / Slack cannot hang an Inngest step indefinitely.
+ */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 function buildInternalHeaders(
   organizationId: string,
   userId?: string,
@@ -118,7 +138,7 @@ export const handleSlackReactionAdded = inngest.createFunction(
     // Sync reaction as label/tag to associated task
     if (thread.taskId) {
       try {
-        await fetch(`${taskServiceUrl}/external-tasks/${thread.taskId}/labels`, {
+        await fetchWithTimeout(`${taskServiceUrl}/external-tasks/${thread.taskId}/labels`, {
           method: 'POST',
           headers: buildInternalHeaders(workspace.organizationId),
           body: JSON.stringify({
@@ -193,7 +213,7 @@ export const handleSlackReactionRemoved = inngest.createFunction(
     // Remove reaction label from associated task
     if (thread.taskId) {
       try {
-        await fetch(`${taskServiceUrl}/external-tasks/${thread.taskId}/labels`, {
+        await fetchWithTimeout(`${taskServiceUrl}/external-tasks/${thread.taskId}/labels`, {
           method: 'DELETE',
           headers: buildInternalHeaders(workspace.organizationId),
           body: JSON.stringify({
@@ -259,7 +279,7 @@ export const handleSlackAppMention = inngest.createFunction(
       case 'status': {
         // Fetch task status summary from Task Service
         try {
-          const response = await fetch(
+          const response = await fetchWithTimeout(
             `${taskServiceUrl}/external-tasks/summary`,
             { headers: buildInternalHeaders(workspace.organizationId) },
           );
@@ -284,7 +304,7 @@ export const handleSlackAppMention = inngest.createFunction(
 
         const taskId = args.trim();
         try {
-          const response = await fetch(
+          const response = await fetchWithTimeout(
             `${taskServiceUrl}/external-tasks/${taskId}/thread`,
             {
               method: 'POST',
@@ -326,7 +346,7 @@ export const handleSlackAppMention = inngest.createFunction(
 
     // Post response back to the channel/thread
     try {
-      await fetch('https://slack.com/api/chat.postMessage', {
+      await fetchWithTimeout('https://slack.com/api/chat.postMessage', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -499,7 +519,7 @@ export const handleSlackMessage = inngest.createFunction(
             .limit(1);
         }
 
-        const response = await fetch(
+        const response = await fetchWithTimeout(
           `${taskServiceUrl}/external-tasks/${thread.taskId}/comments`,
           {
             method: 'POST',
@@ -689,20 +709,25 @@ export const handleSlackDecisionMarked = inngest.createFunction(
     try {
       // Call internal API endpoint to extract decisions
       // This delegates to the SlackDecisionExtractorService
-      const response = await fetch(`${appUrl}/internal/slack/extract-decisions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-organization-id': organizationId,
-          ...(internalKey && { 'x-internal-service-key': internalKey }),
+      const response = await fetchWithTimeout(
+        `${appUrl}/internal/slack/extract-decisions`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-organization-id': organizationId,
+            ...(internalKey && { 'x-internal-service-key': internalKey }),
+          },
+          body: JSON.stringify({
+            organizationId,
+            channelId,
+            threadTs: threadTs || messageTs, // Use message timestamp if no thread
+            reactingUserId,
+          }),
         },
-        body: JSON.stringify({
-          organizationId,
-          channelId,
-          threadTs: threadTs || messageTs, // Use message timestamp if no thread
-          reactingUserId,
-        }),
-      });
+        // LLM-backed extraction can legitimately run longer than the default.
+        30000,
+      );
 
       if (!response.ok) {
         logger.warn(`Decision extraction API returned ${response.status}`);

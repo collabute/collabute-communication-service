@@ -4,10 +4,15 @@ import { TeamsMessageBufferService } from '../../teams/teams-message-buffer.serv
 
 const bufferService = new TeamsMessageBufferService();
 
+// Internal Teams endpoints include LLM-backed batch evaluation, so allow a
+// generous default; the AbortController still prevents an indefinite hang.
+const INTERNAL_TEAMS_TIMEOUT_MS = 30000;
+
 async function postInternalTeamsEndpoint(
   path: string,
   organizationId: string,
   body: Record<string, unknown>,
+  timeoutMs: number = INTERNAL_TEAMS_TIMEOUT_MS,
 ): Promise<Response> {
   const appUrl = process.env.APP_URL ?? 'http://localhost:3003';
   const internalKey = process.env.INTERNAL_SERVICE_KEY;
@@ -19,6 +24,7 @@ async function postInternalTeamsEndpoint(
       ...(internalKey && { 'x-internal-service-key': internalKey }),
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 

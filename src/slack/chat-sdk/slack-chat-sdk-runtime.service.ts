@@ -79,7 +79,10 @@ export class SlackChatSdkRuntimeService implements OnModuleDestroy {
   ): Promise<WorkspaceRuntime> {
     const modules = await loadChatSdkModules();
     const userName = this.configService.get<string>('SLACK_CHAT_SDK_USER_NAME') ?? 'collabute';
-    const signingSecret = this.configService.get<string>('SLACK_SIGNING_SECRET') ?? '';
+    const signingSecret = this.configService.get<string>('SLACK_SIGNING_SECRET');
+    if (!signingSecret) {
+      throw new Error('SLACK_SIGNING_SECRET is required for Slack Chat SDK request verification');
+    }
     const redisUrl = this.configService.get<string>('REDIS_URL');
     if (!redisUrl) {
       throw new Error('REDIS_URL is required for Slack Chat SDK state');
