@@ -3,6 +3,7 @@ import { and, desc, eq, lt } from 'drizzle-orm';
 import { AiService } from '../../ai';
 import { DrizzleService, teamsProactiveFollowups, teamsSuggestions } from '../../database';
 import { TeamsApiService } from '../teams-api.service';
+import { escapeTeamsText } from '../teams-markdown.util';
 import type {
   ListSuggestionsQueryInput,
   SuggestionStatus,
@@ -279,7 +280,7 @@ export class TeamsSuggestionService {
         recipientId: input.channelId,
         recipientName: 'channel',
         recipientType: 'channel',
-        message: detection.summary,
+        message: escapeTeamsText(detection.summary),
         relevanceScore: detection.relevance ?? 0.5,
         aiReasoning: `Detected ${detection.kind} from monitored channel messages`,
         metadata: { sourceUserId: detection.sourceUserId, kind: detection.kind },

@@ -7,6 +7,7 @@ import {
   teamsProactiveMarkers,
 } from '../database';
 import { RedisService } from '../redis';
+import { escapeTeamsText } from './teams-markdown.util';
 import { TeamsSuggestionService } from './suggestions/teams-suggestion.service';
 import type {
   TeamsProactiveConfig,
@@ -228,10 +229,14 @@ export class TeamsProactiveService {
     }
 
     const meeting = meetingResult.meeting;
-    const lines = [`**${meeting.title}** — meeting recap`];
-    if (meeting.summary) lines.push(meeting.summary.trim());
+    const lines = [`**${escapeTeamsText(meeting.title)}** — meeting recap`];
+    if (meeting.summary) lines.push(escapeTeamsText(meeting.summary.trim()));
     if (meeting.decisions?.length) {
-      lines.push(['**Decisions**', ...meeting.decisions.slice(0, 3).map((d) => `- ${d}`)].join('\n'));
+      lines.push(
+        ['**Decisions**', ...meeting.decisions.slice(0, 3).map((d) => `- ${escapeTeamsText(d)}`)].join(
+          '\n',
+        ),
+      );
     }
     if (meeting.actionItems?.length) {
       lines.push(
@@ -239,7 +244,10 @@ export class TeamsProactiveService {
           '**Action items**',
           ...meeting.actionItems
             .slice(0, 3)
-            .map((a) => `- ${a.text}${a.assignee ? ` (${a.assignee})` : ''}`),
+            .map(
+              (a) =>
+                `- ${escapeTeamsText(a.text)}${a.assignee ? ` (${escapeTeamsText(a.assignee)})` : ''}`,
+            ),
         ].join('\n'),
       );
     }

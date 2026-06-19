@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { MeetingServiceClient } from '../common';
 import { DrizzleService, teamsChannels } from '../database';
 import { TeamsApiService } from './teams-api.service';
+import { escapeTeamsText } from './teams-markdown.util';
 import type { ShareMeetingToTeamsInput, ShareMeetingToTeamsResult } from './teams.types';
 
 @Injectable()
@@ -216,16 +217,16 @@ export class TeamsShareService {
   }): string {
     const lines: string[] = [];
 
-    lines.push(`**${meeting.title}**`);
+    lines.push(`**${escapeTeamsText(meeting.title)}**`);
     if (meeting.summary) {
-      lines.push(meeting.summary.trim());
+      lines.push(escapeTeamsText(meeting.summary.trim()));
     }
 
     if (meeting.decisions?.length) {
       lines.push(
         [
           '**Key decisions**',
-          ...meeting.decisions.slice(0, 3).map((decision) => `- ${decision}`),
+          ...meeting.decisions.slice(0, 3).map((decision) => `- ${escapeTeamsText(decision)}`),
         ].join('\n'),
       );
     }
@@ -235,8 +236,8 @@ export class TeamsShareService {
         [
           '**Action items**',
           ...meeting.actionItems.slice(0, 3).map((action) => {
-            const assignee = action.assignee ? ` (${action.assignee})` : '';
-            return `- ${action.text}${assignee}`;
+            const assignee = action.assignee ? ` (${escapeTeamsText(action.assignee)})` : '';
+            return `- ${escapeTeamsText(action.text)}${assignee}`;
           }),
         ].join('\n'),
       );
