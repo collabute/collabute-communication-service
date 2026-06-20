@@ -1,23 +1,30 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PosthogFeatureFlagService } from '../../ai/posthog-feature-flag.service';
+import { POSTHOG_FEATURE_FLAGS } from '../../analytics/posthog-feature-flag-keys';
 
 @Injectable()
 export class SlackChatSdkFeatureFlagService {
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly posthogFlags: PosthogFeatureFlagService,
+  ) {}
 
-  isEnabledFor(params: { organizationId?: string; teamId?: string }): boolean {
-    const globallyEnabled = this.configService.get<boolean>('SLACK_CHAT_SDK_ENABLED') ?? false;
-    if (globallyEnabled) {
-      return true;
+  async isEnabledFor(params: {
+    organizationId?: string;
+    teamId?: string;
+  }): Promise<boolean> {
+    if (this.isForceDisabled() || !params.organizationId) {
+      return false;
     }
 
-    const teamIds = this.configService.get<string[]>('SLACK_CHAT_SDK_TEAM_IDS') ?? [];
-    if (params.teamId && teamIds.includes(params.teamId)) {
-      return true;
-    }
+    return this.posthogFlags.isEnabledForOrganization(
+      POSTHOG_FEATURE_FLAGS.SLACK_CHAT_SDK,
+      params.organizationId,
+    );
+  }
 
-    const organizationIds =
-      this.configService.get<string[]>('SLACK_CHAT_SDK_ORGANIZATION_IDS') ?? [];
-    return Boolean(params.organizationId && organizationIds.includes(params.organizationId));
+  private isForceDisabled(): boolean {
+    return this.configService.get<boolean>('SLACK_CHAT_SDK_FORCE_DISABLED') ?? false;
   }
 }

@@ -6,6 +6,7 @@ import { CommonModule, ClientsModule } from './common';
 import { RedisModule } from './redis';
 import { InngestModule } from './inngest';
 import { SlackModule } from './slack';
+import { TeamsModule } from './teams';
 import { NotificationsModule } from './notifications';
 import { ContextGraphModule } from './context-graph/context-graph.module';
 import { AppController } from './app.controller';
@@ -25,6 +26,7 @@ import { AppController } from './app.controller';
     RedisModule,
     InngestModule,
     SlackModule,
+    TeamsModule,
     NotificationsModule,
     ContextGraphModule,
   ],

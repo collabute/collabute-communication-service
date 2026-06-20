@@ -9,3 +9,4 @@ export {
   type StreamEvent,
 } from './ai.service';
 export { PosthogAnalyticsService } from './posthog-analytics.service';
+export { PosthogFeatureFlagService } from './posthog-feature-flag.service';

@@ -18,11 +18,17 @@ import {
   deriveChannelAccessCapabilities,
   parseSlackScopeString,
 } from './slack-channel-access.util';
+import { RedisService } from '../redis';
 
 interface SlackOAuthState {
   organizationId: string;
   userId?: string;
   returnTo?: 'mobile';
+}
+
+interface ParsedSlackOAuthState extends SlackOAuthState {
+  nonce?: string;
+  exp?: number;
 }
 
 interface SignedSlackOAuthState extends SlackOAuthState {
@@ -44,11 +50,13 @@ export class SlackOAuthService {
   private readonly clientSecret: string;
   private readonly redirectUri: string;
   private readonly stateSecret: string;
+  private readonly consumedStateNonces = new Map<string, number>();
 
   constructor(
     private readonly configService: ConfigService,
     private readonly drizzle: DrizzleService,
     private readonly tokenEncryption: TokenEncryptionService,
+    private readonly redis: RedisService,
   ) {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret = this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
@@ -113,6 +121,7 @@ export class SlackOAuthService {
 
   async handleCallback(code: string, state: string): Promise<SlackOAuthState> {
     const parsedState = this.parseState(state);
+    await this.consumeStateNonce(parsedState);
     const { organizationId } = parsedState;
     const response = await fetch('https://slack.com/api/oauth.v2.access', {
       method: 'POST',
@@ -305,7 +314,7 @@ export class SlackOAuthService {
     return workspace ?? null;
   }
 
-  private parseState(stateParam: string): SlackOAuthState {
+  private parseState(stateParam: string): ParsedSlackOAuthState {
     const signed = this.tryParseSignedState(stateParam);
     if (signed) {
       return signed;
@@ -316,14 +325,13 @@ export class SlackOAuthService {
       return legacySigned;
     }
 
-    if (!stateParam.trim()) {
-      throw new BadRequestException('Missing organization state');
-    }
-
-    return { organizationId: stateParam };
+    // No unsigned fallback: an unsigned/raw state string must never be trusted
+    // as an organization id (CSRF / org-binding forgery). Require a valid
+    // signature; reject everything else.
+    throw new BadRequestException('Invalid OAuth state');
   }
 
-  private tryParseState(stateParam?: string): SlackOAuthState | null {
+  private tryParseState(stateParam?: string): ParsedSlackOAuthState | null {
     if (!stateParam) return null;
     try {
       return this.parseState(stateParam);
@@ -343,7 +351,7 @@ export class SlackOAuthService {
     }
   }
 
-  private tryParseSignedState(stateParam: string): SlackOAuthState | null {
+  private tryParseSignedState(stateParam: string): ParsedSlackOAuthState | null {
     try {
       const decoded = JSON.parse(
         Buffer.from(stateParam, 'base64url').toString('utf8'),
@@ -378,6 +386,8 @@ export class SlackOAuthService {
         organizationId: decoded.organizationId,
         userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
         returnTo: decoded.returnTo === 'mobile' ? 'mobile' : undefined,
+        nonce: decoded.nonce,
+        exp: decoded.exp,
       };
     } catch (error) {
       if (error instanceof BadRequestException) {
@@ -387,7 +397,7 @@ export class SlackOAuthService {
     }
   }
 
-  private tryParseLegacySignedState(stateParam: string): SlackOAuthState | null {
+  private tryParseLegacySignedState(stateParam: string): ParsedSlackOAuthState | null {
     if (!stateParam.includes('.')) {
       return null;
     }
@@ -424,6 +434,37 @@ export class SlackOAuthService {
       throw new BadRequestException('Slack OAuth state signing is not configured');
     }
     return createHmac('sha256', this.stateSecret).update(JSON.stringify(payload)).digest('hex');
+  }
+
+  private async consumeStateNonce(state: ParsedSlackOAuthState): Promise<void> {
+    // Legacy signed states predate per-request nonces; they cannot be
+    // single-use protected here. New states always carry a nonce.
+    if (!state.nonce || typeof state.exp !== 'number') {
+      return;
+    }
+
+    const key = `slack:oauth-state:${state.nonce}`;
+    const ttlSeconds = Math.max(1, Math.ceil((state.exp - Date.now()) / 1000));
+
+    if (this.redis.isAvailable()) {
+      const inserted = await this.redis.setIfAbsent(key, state.organizationId, ttlSeconds);
+      if (!inserted) {
+        throw new BadRequestException('Slack OAuth state already used');
+      }
+      return;
+    }
+
+    const now = Date.now();
+    for (const [nonce, expiresAt] of this.consumedStateNonces) {
+      if (expiresAt <= now) {
+        this.consumedStateNonces.delete(nonce);
+      }
+    }
+
+    if (this.consumedStateNonces.has(state.nonce)) {
+      throw new BadRequestException('Slack OAuth state already used');
+    }
+    this.consumedStateNonces.set(state.nonce, state.exp);
   }
 
   private secureEquals(a: string, b: string): boolean {

@@ -6,6 +6,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DrizzleService } from '../database';
 import type { TokenEncryptionService } from '../common';
+import type { RedisService } from '../redis';
 import { SlackOAuthService } from './slack-oauth.service';
 
 describe('SlackOAuthService', () => {
@@ -67,9 +68,20 @@ describe('SlackOAuthService', () => {
     const tokenEncryption = {
       encrypt: jest.fn().mockReturnValue('enc-token'),
     } as unknown as TokenEncryptionService;
+    const redis = {
+      isAvailable: jest.fn().mockReturnValue(false),
+      setIfAbsent: jest.fn().mockResolvedValue(true),
+    } as unknown as RedisService;
 
-    service = new SlackOAuthService(configService, drizzle, tokenEncryption);
+    service = new SlackOAuthService(configService, drizzle, tokenEncryption, redis);
   });
+
+  // Build a valid signed OAuth state for the given org (raw/unsigned state is
+  // rejected since the CSRF fix).
+  function signedStateFor(organizationId: string): string {
+    const url = service.getInstallUrl(organizationId);
+    return new URL(url).searchParams.get('state') ?? '';
+  }
 
   afterEach(() => {
     jest.restoreAllMocks();
@@ -77,6 +89,7 @@ describe('SlackOAuthService', () => {
   });
 
   it('persists granted bot scopes and channel capabilities for new installs', async () => {
+    const state = signedStateFor('org-123');
     mockSelectSequence([[{ id: 'org-123' }], []]);
     (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
@@ -89,7 +102,7 @@ describe('SlackOAuthService', () => {
       }),
     });
 
-    await service.handleCallback('oauth-code', 'org-123');
+    await service.handleCallback('oauth-code', state);
 
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -148,6 +161,7 @@ describe('SlackOAuthService', () => {
   });
 
   it('updates existing workspace rows atomically on reinstall', async () => {
+    const state = signedStateFor('org-123');
     mockSelectSequence([[{ id: 'org-123' }], [{ teamId: 'T123', organizationId: 'org-123' }]]);
     (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
@@ -160,7 +174,7 @@ describe('SlackOAuthService', () => {
       }),
     });
 
-    await service.handleCallback('oauth-code', 'org-123');
+    await service.handleCallback('oauth-code', state);
 
     expect(updateSet).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -177,6 +191,7 @@ describe('SlackOAuthService', () => {
   });
 
   it('rejects workspaces that are already connected to another organization', async () => {
+    const state = signedStateFor('org-123');
     mockSelectSequence([[{ id: 'org-123' }], [{ teamId: 'T123', organizationId: 'org-456' }]]);
     (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
@@ -187,6 +202,12 @@ describe('SlackOAuthService', () => {
       }),
     });
 
+    await expect(service.handleCallback('oauth-code', state)).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('rejects an unsigned raw organization id as OAuth state (CSRF)', async () => {
     await expect(service.handleCallback('oauth-code', 'org-123')).rejects.toThrow(
       BadRequestException,
     );
