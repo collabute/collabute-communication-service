@@ -111,27 +111,44 @@ export class TeamsInternalService {
       return { channels: [] };
     }
 
-    // Prefer the synced cache (fast, includes appInstalled); fall back to Graph.
+    // Enumerate the full tenant channel set live from Graph — the same view the
+    // desktop UI shows. The `teamsChannels` cache is seeded only as a side effect
+    // of bot installs and channel-monitor creation, so it is NOT a complete mirror
+    // of the tenant; preferring it left the AI agent blind to every channel that
+    // had not been explicitly monitored. `teamsApi.listChannels` already annotates
+    // `appInstalled` from the cache, so the live list is strictly more informative.
+    const live = await this.teamsApi.listChannels(organizationId).catch((error: unknown) => {
+      this.logger.warn(
+        `Live Teams channel listing failed for org ${organizationId}, falling back to cache: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+      return [] as TeamsChannel[];
+    });
+
     const cached = await this.drizzle.db
       .select()
       .from(teamsChannels)
       .where(eq(teamsChannels.tenantRecordId, tenant.id));
+    const cachedChannels: TeamsChannel[] = cached.map((channel) => ({
+      id: channel.channelId,
+      teamId: channel.teamId,
+      teamName: channel.teamName ?? undefined,
+      name: channel.channelName,
+      channelType: channel.channelType as TeamsChannel['channelType'],
+      appInstalled: channel.appInstalled,
+    }));
 
-    if (cached.length > 0) {
-      return {
-        channels: cached.map((channel) => ({
-          id: channel.channelId,
-          teamId: channel.teamId,
-          teamName: channel.teamName ?? undefined,
-          name: channel.channelName,
-          channelType: channel.channelType as TeamsChannel['channelType'],
-          appInstalled: channel.appInstalled,
-        })),
-      };
+    // Graph unavailable: the cache is the best we have.
+    if (live.length === 0) {
+      return { channels: cachedChannels };
     }
 
-    const live = await this.teamsApi.listChannels(organizationId).catch(() => []);
-    return { channels: live };
+    // Union live ∪ cache so we never regress below previously-known channels
+    // (e.g. private/shared channels surfaced via bot events but not Graph listing).
+    const liveIds = new Set(live.map((channel) => channel.id));
+    const extras = cachedChannels.filter((channel) => !liveIds.has(channel.id));
+    return { channels: [...live, ...extras] };
   }
 
   async getChannelInfo(

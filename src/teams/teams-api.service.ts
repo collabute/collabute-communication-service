@@ -39,8 +39,12 @@ interface GraphChatMessage {
   id: string;
   replyToId?: string;
   createdDateTime?: string;
+  messageType?: string;
+  deletedDateTime?: string | null;
+  subject?: string | null;
   from?: { user?: { id?: string; displayName?: string } };
   body?: { content?: string; contentType?: string };
+  attachments?: Array<{ id?: string; contentType?: string; name?: string | null }>;
 }
 
 /**
@@ -253,7 +257,12 @@ export class TeamsApiService {
       `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages?$top=${Math.min(limit, 50)}`,
     );
 
-    return data.value.map((message) => this.mapGraphMessage(message, teamId, channelId));
+    return data.value
+      // Drop Teams system posts ("X added Y", "channel renamed", …) and tombstones
+      // for deleted messages — they otherwise reached the agent as blank-text rows
+      // and made active channels look empty.
+      .filter((message) => this.isHumanMessage(message))
+      .map((message) => this.mapGraphMessage(message, teamId, channelId));
   }
 
   async getMessageReplies(
@@ -515,7 +524,7 @@ export class TeamsApiService {
   ): TeamsMessage {
     return {
       id: message.id,
-      text: this.stripHtml(message.body?.content ?? ''),
+      text: this.extractMessageText(message),
       userId: message.from?.user?.id,
       userName: message.from?.user?.displayName,
       teamId,
@@ -523,6 +532,46 @@ export class TeamsApiService {
       replyToId: message.replyToId,
       createdAt: message.createdDateTime ?? new Date().toISOString(),
     };
+  }
+
+  /**
+   * True for real user posts. Filters out system event messages (joins, renames,
+   * app installs) and deleted-message tombstones, both of which carry no body.
+   */
+  private isHumanMessage(message: GraphChatMessage): boolean {
+    if (message.deletedDateTime) {
+      return false;
+    }
+    return message.messageType === undefined || message.messageType === 'message';
+  }
+
+  /**
+   * Best-effort human-readable text. Falls back to the subject and a summary of
+   * attachments when the HTML body is empty (e.g. file/image-only posts) so the
+   * agent sees "[shared: design.fig]" instead of an empty string.
+   */
+  private extractMessageText(message: GraphChatMessage): string {
+    const body = this.stripHtml(message.body?.content ?? '');
+    if (body) {
+      return body;
+    }
+
+    const parts: string[] = [];
+    const subject = this.stripHtml(message.subject ?? '');
+    if (subject) {
+      parts.push(subject);
+    }
+    if (message.attachments?.length) {
+      const names = message.attachments
+        .map((attachment) => attachment.name?.trim())
+        .filter((name): name is string => Boolean(name));
+      parts.push(
+        names.length
+          ? `[shared: ${names.join(', ')}]`
+          : `[shared ${message.attachments.length} attachment(s)]`,
+      );
+    }
+    return parts.join(' ').trim();
   }
 
   private stripHtml(content: string): string {
