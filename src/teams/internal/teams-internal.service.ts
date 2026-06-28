@@ -1,8 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, ilike } from 'drizzle-orm';
-import { DrizzleService, teamsChannels, teamsMessageBuffer } from '../../database';
+import { DrizzleService, teamsChannels, teamsIdentities, teamsMessageBuffer } from '../../database';
 import { TeamsApiService } from '../teams-api.service';
 import type { TeamsChannel, TeamsMessage, TeamsUser } from '../teams.types';
+
+export type TeamsDirectMessageResult =
+  | { delivered: true; conversationId: string; messageId?: string }
+  | { delivered: false; reason: 'no_identity' | 'send_failed'; error?: string };
 
 /**
  * Internal Teams data access for Meeting Service AI tools.
@@ -249,5 +253,62 @@ export class TeamsInternalService {
     });
     this.logger.log(`Internal Teams message sent to channel ${channelId}`);
     return { messageId };
+  }
+
+  /**
+   * Resolve a Collabute userId to their Teams identity within the org's tenant and
+   * send a 1:1 message. Returns { delivered: false, reason: 'no_identity' } (not an
+   * error) when the user has no Teams identity mapping in the tenant.
+   */
+  async sendDirectMessageToUser(
+    organizationId: string,
+    userId: string,
+    text: string,
+    card?: Record<string, unknown>,
+  ): Promise<TeamsDirectMessageResult> {
+    const tenant = await this.teamsApi.getTenantRecord(organizationId);
+    if (!tenant) {
+      this.logger.warn('Teams DM skipped: no tenant for organization', {
+        organizationId,
+        userId,
+      });
+      return { delivered: false, reason: 'no_identity' };
+    }
+
+    const [identity] = await this.drizzle.db
+      .select({ aadUserId: teamsIdentities.aadUserId })
+      .from(teamsIdentities)
+      .where(
+        and(eq(teamsIdentities.userId, userId), eq(teamsIdentities.tenantRecordId, tenant.id)),
+      )
+      .limit(1);
+
+    if (!identity) {
+      this.logger.log('Teams DM skipped: no identity mapping for user', {
+        organizationId,
+        userId,
+      });
+      return { delivered: false, reason: 'no_identity' };
+    }
+
+    try {
+      const result = await this.teamsApi.sendDirectMessage(
+        organizationId,
+        identity.aadUserId,
+        text,
+        card ? { card } : undefined,
+      );
+
+      if (!result) {
+        return { delivered: false, reason: 'send_failed' };
+      }
+
+      this.logger.log(`Internal Teams DM sent to user ${userId}`);
+      return { delivered: true, conversationId: result.conversationId, messageId: result.messageId };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error('Failed to send Teams DM to user', { organizationId, userId, message });
+      return { delivered: false, reason: 'send_failed', error: message };
+    }
   }
 }

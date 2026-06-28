@@ -239,6 +239,45 @@ export class SlackInternalController {
   }
 
   /**
+   * POST /internal/slack/dm
+   * Resolve a Collabute userId to their Slack identity within the org and send a DM.
+   * Returns { delivered: false, reason: 'no_identity' } (HTTP 200) when unmapped.
+   */
+  @Post('dm')
+  async sendDirectMessage(
+    @Headers('x-organization-id') organizationId: string,
+    @Body()
+    body: {
+      userId: string;
+      text: string;
+      blocks?: Array<Record<string, unknown>>;
+    },
+  ) {
+    if (!organizationId) {
+      throw new BadRequestException('x-organization-id header is required');
+    }
+
+    if (!body.userId || typeof body.userId !== 'string') {
+      throw new BadRequestException('userId is required');
+    }
+
+    if (!body.text || body.text.trim().length === 0) {
+      throw new BadRequestException('text is required');
+    }
+
+    if (body.blocks !== undefined && !Array.isArray(body.blocks)) {
+      throw new BadRequestException('blocks must be an array');
+    }
+
+    return this.slackInternal.sendDirectMessageToUser(
+      organizationId,
+      body.userId,
+      body.text.trim(),
+      body.blocks,
+    );
+  }
+
+  /**
    * POST /internal/slack/extract-decisions
    * Extract decisions from a Slack thread
    */
