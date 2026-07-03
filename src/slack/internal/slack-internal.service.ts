@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
+import { DrizzleService, slackIdentities, slackWorkspaces } from '../../database';
 import { SlackApiService } from '../slack-api.service';
 import type {
   SlackUser,
@@ -76,6 +78,10 @@ export interface SlackStatusResult {
   error?: string;
 }
 
+export type SlackDirectMessageResult =
+  | { delivered: true; channelId: string; messageTs?: string }
+  | { delivered: false; reason: 'no_identity' | 'send_failed'; error?: string };
+
 /**
  * Internal service for Slack data access.
  * Used by Meeting Service AI tools via HTTP.
@@ -84,7 +90,71 @@ export interface SlackStatusResult {
 export class SlackInternalService {
   private readonly logger = new Logger(SlackInternalService.name);
 
-  constructor(private readonly slackApi: SlackApiService) {}
+  constructor(
+    private readonly slackApi: SlackApiService,
+    private readonly drizzle: DrizzleService,
+  ) {}
+
+  /**
+   * Resolve a Collabute userId to their Slack identity within the org and send a DM.
+   * Returns { delivered: false, reason: 'no_identity' } (not an error) when the user
+   * has no Slack identity mapping in the org's workspace.
+   */
+  async sendDirectMessageToUser(
+    organizationId: string,
+    userId: string,
+    text: string,
+    blocks?: Record<string, unknown>[],
+  ): Promise<SlackDirectMessageResult> {
+    const [workspace] = await this.drizzle.db
+      .select({ id: slackWorkspaces.id })
+      .from(slackWorkspaces)
+      .where(eq(slackWorkspaces.organizationId, organizationId))
+      .limit(1);
+
+    if (!workspace) {
+      this.logger.warn('Slack DM skipped: no workspace for organization', {
+        organizationId,
+        userId,
+      });
+      return { delivered: false, reason: 'no_identity' };
+    }
+
+    const [identity] = await this.drizzle.db
+      .select({ slackUserId: slackIdentities.slackUserId })
+      .from(slackIdentities)
+      .where(
+        and(eq(slackIdentities.userId, userId), eq(slackIdentities.workspaceId, workspace.id)),
+      )
+      .limit(1);
+
+    if (!identity) {
+      this.logger.log('Slack DM skipped: no identity mapping for user', {
+        organizationId,
+        userId,
+      });
+      return { delivered: false, reason: 'no_identity' };
+    }
+
+    try {
+      const result = await this.slackApi.sendDirectMessage(
+        organizationId,
+        identity.slackUserId,
+        text,
+        blocks ? { blocks } : undefined,
+      );
+
+      if (!result) {
+        return { delivered: false, reason: 'send_failed' };
+      }
+
+      return { delivered: true, channelId: result.channelId, messageTs: result.messageTs };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error('Failed to send Slack DM to user', { organizationId, userId, message });
+      return { delivered: false, reason: 'send_failed', error: this.getErrorMessage(error) };
+    }
+  }
 
   /**
    * Check if Slack is connected for an organization

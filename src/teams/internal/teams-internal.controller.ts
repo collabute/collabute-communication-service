@@ -195,6 +195,46 @@ export class TeamsInternalController {
   }
 
   /**
+   * POST /internal/teams/dm
+   * Resolve a Collabute userId to their Teams identity within the org's tenant and
+   * send a 1:1 message. Returns { delivered: false, reason: 'no_identity' } (HTTP 200)
+   * when unmapped.
+   */
+  @Post('dm')
+  async sendDirectMessage(
+    @Headers('x-organization-id') organizationId: string,
+    @Body()
+    body: {
+      userId: string;
+      text: string;
+      card?: Record<string, unknown>;
+    },
+  ) {
+    if (!organizationId) {
+      throw new BadRequestException('x-organization-id header is required');
+    }
+
+    if (!body.userId || typeof body.userId !== 'string') {
+      throw new BadRequestException('userId is required');
+    }
+
+    if (!body.text || body.text.trim().length === 0) {
+      throw new BadRequestException('text is required');
+    }
+
+    if (body.card !== undefined && (typeof body.card !== 'object' || body.card === null)) {
+      throw new BadRequestException('card must be an object');
+    }
+
+    return this.teamsInternal.sendDirectMessageToUser(
+      organizationId,
+      body.userId,
+      body.text.trim(),
+      body.card,
+    );
+  }
+
+  /**
    * POST /internal/teams/evaluate-batch
    * Batch AI evaluation of buffered messages (called by Inngest cron).
    */
