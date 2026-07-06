@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { DrizzleService, teamsChannels, teamsTenants } from '../database';
+import { InboxClient } from '../common';
 import { TeamsApiService } from './teams-api.service';
 import { TeamsChannelMonitorService } from './teams-channel-monitor.service';
 import { TeamsMessageBufferService } from './teams-message-buffer.service';
@@ -25,6 +26,7 @@ export class TeamsEventsService {
     private readonly monitorService: TeamsChannelMonitorService,
     private readonly filterService: TeamsMessageFilterService,
     private readonly bufferService: TeamsMessageBufferService,
+    private readonly inbox: InboxClient,
   ) {}
 
   async handleActivity(activity: BotActivity): Promise<void> {
@@ -49,7 +51,12 @@ export class TeamsEventsService {
 
     switch (activity.type) {
       case 'conversationUpdate':
-        await this.handleConversationUpdate(tenant.id, tenant.organizationId, activity);
+        await this.handleConversationUpdate(
+          tenant.id,
+          tenant.organizationId,
+          tenant.installerUserId,
+          activity,
+        );
         break;
       case 'message':
         await this.handleMessage(tenant.id, tenant.organizationId, activity);
@@ -85,9 +92,33 @@ export class TeamsEventsService {
   private async handleConversationUpdate(
     tenantRecordId: string,
     organizationId: string,
+    installerUserId: string | null,
     activity: BotActivity,
   ): Promise<void> {
     const botId = activity.recipient?.id;
+
+    const botRemoved = activity.membersRemoved?.some((member) => member.id === botId);
+    if (botRemoved) {
+      this.logger.warn(`Bot removed from a team for org ${organizationId}`);
+
+      if (installerUserId) {
+        void this.inbox.createIntegrationNotification({
+          userId: installerUserId,
+          organizationId,
+          type: 'INTEGRATION_DISCONNECTED',
+          title: 'Microsoft Teams disconnected',
+          description:
+            'Collabute was removed from a Microsoft Teams team. If this was unintentional, reconnect it in Settings.',
+          metadata: { integration: 'teams' },
+        });
+      } else {
+        this.logger.warn(
+          `Skipped Teams bot-removed notification for org ${organizationId}: tenant has no installerUserId`,
+        );
+      }
+      return;
+    }
+
     const botAdded = activity.membersAdded?.some((member) => member.id === botId);
     if (!botAdded) {
       return;
