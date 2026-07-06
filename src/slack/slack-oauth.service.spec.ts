@@ -5,7 +5,7 @@ jest.mock('@paralleldrive/cuid2', () => ({
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DrizzleService } from '../database';
-import type { TokenEncryptionService } from '../common';
+import type { InboxClient, TokenEncryptionService } from '../common';
 import type { RedisService } from '../redis';
 import { SlackOAuthService } from './slack-oauth.service';
 
@@ -72,8 +72,11 @@ describe('SlackOAuthService', () => {
       isAvailable: jest.fn().mockReturnValue(false),
       setIfAbsent: jest.fn().mockResolvedValue(true),
     } as unknown as RedisService;
+    const inbox = {
+      createIntegrationNotification: jest.fn().mockResolvedValue(undefined),
+    } as unknown as InboxClient;
 
-    service = new SlackOAuthService(configService, drizzle, tokenEncryption, redis);
+    service = new SlackOAuthService(configService, drizzle, tokenEncryption, redis, inbox);
   });
 
   // Build a valid signed OAuth state for the given org (raw/unsigned state is
@@ -81,6 +84,42 @@ describe('SlackOAuthService', () => {
   function signedStateFor(organizationId: string): string {
     const url = service.getInstallUrl(organizationId);
     return new URL(url).searchParams.get('state') ?? '';
+  }
+
+  // configService/tokenEncryption/redis mocks below are declared inside
+  // beforeEach (function-scoped), so they aren't visible to individual `it`
+  // blocks. This helper rebuilds the same shapes for tests that need their
+  // own standalone service instance (e.g. with a custom drizzle/inbox mock).
+  function buildCollaboratorMocks(): {
+    configService: ConfigService;
+    tokenEncryption: TokenEncryptionService;
+    redis: RedisService;
+  } {
+    const configService = {
+      get: jest.fn((key: string) => {
+        switch (key) {
+          case 'SLACK_CLIENT_ID':
+            return 'client-id';
+          case 'SLACK_CLIENT_SECRET':
+            return 'client-secret';
+          case 'SLACK_REDIRECT_URI':
+            return 'https://api.collabute.com/api/slack/oauth/callback';
+          case 'INTERNAL_SERVICE_KEY':
+            return 'state-secret';
+          default:
+            return undefined;
+        }
+      }),
+    } as unknown as ConfigService;
+    const tokenEncryption = {
+      encrypt: jest.fn().mockReturnValue('enc-token'),
+    } as unknown as TokenEncryptionService;
+    const redis = {
+      isAvailable: jest.fn().mockReturnValue(false),
+      setIfAbsent: jest.fn().mockResolvedValue(true),
+    } as unknown as RedisService;
+
+    return { configService, tokenEncryption, redis };
   }
 
   afterEach(() => {
@@ -211,5 +250,171 @@ describe('SlackOAuthService', () => {
     await expect(service.handleCallback('oauth-code', 'org-123')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('fires a connected notification with the installing user as recipient', async () => {
+    const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
+    // handleCallback issues two selects: (1) organization lookup — must find
+    // 'org_1' — then (2) existing-workspace-by-teamId lookup, which must come
+    // back empty so the method takes the insert (new install) branch below,
+    // matching the `insert` mock provided here. A single reused select shape
+    // would make call (2) resolve to the org row and incorrectly trip the
+    // "already connected to another organization" guard.
+    const selectResults: unknown[][] = [[{ id: 'org_1', name: 'Acme' }], []];
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => {
+          const result = selectResults.shift() ?? [];
+          return {
+            from: jest.fn(() => ({
+              where: jest.fn(() => ({ limit: jest.fn().mockResolvedValue(result) })),
+            })),
+          };
+        }),
+        insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
+      },
+    };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const scopedService = new SlackOAuthService(
+      configService as never,
+      drizzleMock as never,
+      tokenEncryption as never,
+      redis as never,
+      inboxMock as never,
+    );
+
+    const state = scopedService['createOAuthState']('org_1', { userId: 'user_1' });
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          ok: true,
+          access_token: 'xoxb-token',
+          team: { id: 'T123', name: 'Acme' },
+          bot_user_id: 'B123',
+          authed_user: { id: 'U123' },
+          scope: 'channels:read,chat:write',
+        }),
+    }) as never;
+
+    await scopedService.handleCallback('code_123', state);
+
+    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user_1',
+        organizationId: 'org_1',
+        type: 'INTEGRATION_CONNECTED',
+        metadata: { integration: 'slack' },
+      }),
+    );
+  });
+
+  it('skips the connected notification when no installing user is on the state', async () => {
+    const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
+    // Same two-call select sequencing as the previous test (see comment
+    // above): org lookup first, then an empty existing-workspace lookup.
+    const selectResults: unknown[][] = [[{ id: 'org_1', name: 'Acme' }], []];
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => {
+          const result = selectResults.shift() ?? [];
+          return {
+            from: jest.fn(() => ({
+              where: jest.fn(() => ({ limit: jest.fn().mockResolvedValue(result) })),
+            })),
+          };
+        }),
+        insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
+      },
+    };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const scopedService = new SlackOAuthService(
+      configService as never,
+      drizzleMock as never,
+      tokenEncryption as never,
+      redis as never,
+      inboxMock as never,
+    );
+
+    const state = scopedService['createOAuthState']('org_1', {});
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          ok: true,
+          access_token: 'xoxb-token',
+          team: { id: 'T123', name: 'Acme' },
+          bot_user_id: 'B123',
+          authed_user: { id: 'U123' },
+          scope: 'channels:read,chat:write',
+        }),
+    }) as never;
+
+    await scopedService.handleCallback('code_123', state);
+
+    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+  });
+
+  it('fires a disconnected notification using the workspace installerUserId', async () => {
+    const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([{ id: 'ws_1', installerUserId: 'user_1' }]),
+            })),
+          })),
+        })),
+        delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
+      },
+    };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const scopedService = new SlackOAuthService(
+      configService as never,
+      drizzleMock as never,
+      tokenEncryption as never,
+      redis as never,
+      inboxMock as never,
+    );
+
+    await scopedService.disconnect('org_1');
+
+    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user_1',
+        organizationId: 'org_1',
+        type: 'INTEGRATION_DISCONNECTED',
+        metadata: { integration: 'slack' },
+      }),
+    );
+  });
+
+  it('skips the disconnected notification when the workspace has no installerUserId', async () => {
+    const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([{ id: 'ws_1', installerUserId: null }]),
+            })),
+          })),
+        })),
+        delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
+      },
+    };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const scopedService = new SlackOAuthService(
+      configService as never,
+      drizzleMock as never,
+      tokenEncryption as never,
+      redis as never,
+      inboxMock as never,
+    );
+
+    await scopedService.disconnect('org_1');
+
+    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
   });
 });
