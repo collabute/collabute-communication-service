@@ -1,0 +1,188 @@
+import { TeamsEventsService } from './teams-events.service';
+
+describe('TeamsEventsService', () => {
+  it('fires a disconnected notification when the bot is removed from a team', async () => {
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([
+                {
+                  id: 'tenant_row_1',
+                  organizationId: 'org_1',
+                  installerUserId: 'user_1',
+                  serviceUrl: 'https://smba.example.com',
+                },
+              ]),
+            })),
+          })),
+        })),
+        update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })) })),
+      },
+    };
+    const teamsApiMock = { listChannels: jest.fn() };
+    const monitorMock = {};
+    const filterMock = {};
+    const bufferMock = {};
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+
+    const service = new TeamsEventsService(
+      drizzleMock as never,
+      teamsApiMock as never,
+      monitorMock as never,
+      filterMock as never,
+      bufferMock as never,
+      inboxMock as never,
+    );
+
+    await service.handleActivity({
+      type: 'conversationUpdate',
+      serviceUrl: 'https://smba.example.com',
+      recipient: { id: 'bot_123' },
+      membersRemoved: [{ id: 'bot_123' }],
+      channelData: { tenant: { id: 'tenant_abc' }, team: { id: 'team_1', name: 'Engineering' } },
+    } as never);
+
+    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user_1',
+        organizationId: 'org_1',
+        type: 'INTEGRATION_DISCONNECTED',
+        metadata: { integration: 'teams' },
+      }),
+    );
+  });
+
+  it('skips the disconnected notification when the tenant has no installerUserId', async () => {
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([
+                {
+                  id: 'tenant_row_1',
+                  organizationId: 'org_1',
+                  installerUserId: null,
+                  serviceUrl: 'https://smba.example.com',
+                },
+              ]),
+            })),
+          })),
+        })),
+        update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })) })),
+      },
+    };
+    const teamsApiMock = { listChannels: jest.fn() };
+    const monitorMock = {};
+    const filterMock = {};
+    const bufferMock = {};
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+
+    const service = new TeamsEventsService(
+      drizzleMock as never,
+      teamsApiMock as never,
+      monitorMock as never,
+      filterMock as never,
+      bufferMock as never,
+      inboxMock as never,
+    );
+
+    await service.handleActivity({
+      type: 'conversationUpdate',
+      serviceUrl: 'https://smba.example.com',
+      recipient: { id: 'bot_123' },
+      membersRemoved: [{ id: 'bot_123' }],
+      channelData: { tenant: { id: 'tenant_abc' }, team: { id: 'team_1', name: 'Engineering' } },
+    } as never);
+
+    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+  });
+
+  it('does not fire a notification when a member other than the bot is removed', async () => {
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([
+                {
+                  id: 'tenant_row_1',
+                  organizationId: 'org_1',
+                  installerUserId: 'user_1',
+                  serviceUrl: 'https://smba.example.com',
+                },
+              ]),
+            })),
+          })),
+        })),
+        update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })) })),
+      },
+    };
+    const teamsApiMock = { listChannels: jest.fn() };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+
+    const service = new TeamsEventsService(
+      drizzleMock as never,
+      teamsApiMock as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      inboxMock as never,
+    );
+
+    await service.handleActivity({
+      type: 'conversationUpdate',
+      serviceUrl: 'https://smba.example.com',
+      recipient: { id: 'bot_123' },
+      membersRemoved: [{ id: 'some_other_user' }],
+      channelData: { tenant: { id: 'tenant_abc' }, team: { id: 'team_1', name: 'Engineering' } },
+    } as never);
+
+    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+  });
+
+  it('does not fire a notification for bot-added activity', async () => {
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([
+                {
+                  id: 'tenant_row_1',
+                  organizationId: 'org_1',
+                  installerUserId: 'user_1',
+                  serviceUrl: 'https://smba.example.com',
+                },
+              ]),
+            })),
+          })),
+        })),
+        update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })) })),
+      },
+    };
+    const teamsApiMock = { listChannels: jest.fn().mockResolvedValue([]) };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+
+    const service = new TeamsEventsService(
+      drizzleMock as never,
+      teamsApiMock as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      inboxMock as never,
+    );
+
+    await service.handleActivity({
+      type: 'conversationUpdate',
+      serviceUrl: 'https://smba.example.com',
+      recipient: { id: 'bot_123' },
+      membersAdded: [{ id: 'bot_123' }],
+      channelData: { tenant: { id: 'tenant_abc' }, team: { id: 'team_1', name: 'Engineering' } },
+    } as never);
+
+    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+  });
+});

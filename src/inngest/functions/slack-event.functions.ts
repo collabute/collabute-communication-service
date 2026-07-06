@@ -2,6 +2,8 @@ import { eq, and, desc } from 'drizzle-orm';
 import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
+import { InboxClient } from '../../common/clients/inbox.client';
+import { buildSlackTokensRevokedNotification } from './slack-tokens-revoked-notification';
 
 const {
   slackMessageThreads,
@@ -13,6 +15,14 @@ const {
 
 const taskServiceUrl = process.env.TASK_SERVICE_URL ?? 'http://localhost:3004';
 const internalKey = process.env.INTERNAL_SERVICE_KEY;
+
+// This module has no NestJS DI (plain exported Inngest functions), so
+// InboxClient is instantiated directly as a module-level singleton, the same
+// way `taskServiceUrl`/`internalKey` above are derived straight from
+// `process.env` rather than through a NestJS-provided ConfigService.
+const inboxClient = new InboxClient({
+  get: (key: string) => process.env[key],
+} as never);
 
 const FETCH_TIMEOUT_MS = 5000;
 
@@ -666,20 +676,36 @@ export const handleSlackTokensRevoked = inngest.createFunction(
         .select({
           id: slackWorkspaces.id,
           organizationId: slackWorkspaces.organizationId,
+          installerUserId: slackWorkspaces.installerUserId,
         })
         .from(slackWorkspaces)
         .where(eq(slackWorkspaces.teamId, teamId))
         .limit(1);
 
       if (workspace) {
-        // Note: In production, you might want to:
-        // 1. Add an 'isActive' flag to slackWorkspaces
-        // 2. Send notification to org admins
-        // 3. Queue re-auth flow
         logger.info('Workspace needs reconnection', {
           workspaceId: workspace.id,
           organizationId: workspace.organizationId,
         });
+
+        const notification = buildSlackTokensRevokedNotification({
+          organizationId: workspace.organizationId,
+          installerUserId: workspace.installerUserId,
+          hasBotTokenRevocation: true,
+        });
+
+        if (notification) {
+          await inboxClient.createIntegrationNotification(notification).catch((error: unknown) => {
+            logger.warn('Failed to send Slack tokens_revoked notification', {
+              organizationId: workspace.organizationId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+        } else {
+          logger.warn('Skipped Slack disconnected notification: no installerUserId on file', {
+            organizationId: workspace.organizationId,
+          });
+        }
       }
     }
 
