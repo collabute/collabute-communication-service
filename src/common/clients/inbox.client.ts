@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { postToGateway } from './gateway-http';
 
 export type IntegrationNotificationType = 'INTEGRATION_CONNECTED' | 'INTEGRATION_DISCONNECTED';
 export type IntegrationSource = 'slack' | 'teams';
@@ -33,17 +34,11 @@ export class InboxClient {
 
   async createIntegrationNotification(input: IntegrationNotificationInput): Promise<void> {
     const url = `${this.gatewayUrl}/api/inbox/internal/create`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-internal-key': this.internalKey,
-        },
-        body: JSON.stringify({
+      const response = await postToGateway(
+        url,
+        {
           userId: input.userId,
           organizationId: input.organizationId,
           type: input.type,
@@ -51,9 +46,10 @@ export class InboxClient {
           title: input.title,
           description: input.description,
           metadata: input.metadata,
-        }),
-        signal: controller.signal,
-      });
+        },
+        this.internalKey,
+        TIMEOUT_MS,
+      );
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => 'Unknown error');
@@ -63,8 +59,6 @@ export class InboxClient {
       this.logger.warn(
         `Failed to send ${input.type} notification for user ${input.userId}: ${error instanceof Error ? error.message : String(error)}`,
       );
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
 }

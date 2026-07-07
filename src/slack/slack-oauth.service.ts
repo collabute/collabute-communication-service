@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { eq } from 'drizzle-orm';
-import { InboxClient, TokenEncryptionService } from '../common';
+import { IntegrationNotificationService, TokenEncryptionService } from '../common';
 import {
   DrizzleService,
   organizations,
@@ -18,7 +18,6 @@ import {
   deriveChannelAccessCapabilities,
   parseSlackScopeString,
 } from './slack-channel-access.util';
-import { looksLikeSlackUserId } from './slack-installer-id.util';
 import { RedisService } from '../redis';
 
 interface SlackOAuthState {
@@ -58,7 +57,7 @@ export class SlackOAuthService {
     private readonly drizzle: DrizzleService,
     private readonly tokenEncryption: TokenEncryptionService,
     private readonly redis: RedisService,
-    private readonly inbox: InboxClient,
+    private readonly integrationNotifications: IntegrationNotificationService,
   ) {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret = this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
@@ -207,20 +206,10 @@ export class SlackOAuthService {
 
     this.logger.log(`Slack workspace ${data.team.name} connected to org ${organizationId}`);
 
-    if (parsedState.userId) {
-      void this.inbox.createIntegrationNotification({
-        userId: parsedState.userId,
-        organizationId,
-        type: 'INTEGRATION_CONNECTED',
-        title: 'Slack connected',
-        description: `Your Slack workspace "${data.team.name}" is now connected to Collabute.`,
-        metadata: { integration: 'slack' },
-      });
-    } else {
-      this.logger.warn(
-        `Skipped Slack connected notification for org ${organizationId}: no installing user on OAuth state`,
-      );
-    }
+    this.integrationNotifications.notifyConnected(parsedState.userId, 'slack', {
+      organizationId,
+      description: `Your Slack workspace "${data.team.name}" is now connected to Collabute.`,
+    });
 
     return parsedState;
   }
@@ -292,24 +281,11 @@ export class SlackOAuthService {
 
     await this.drizzle.db.delete(slackWorkspaces).where(eq(slackWorkspaces.id, workspace.id));
 
-    if (workspace.installerUserId && !looksLikeSlackUserId(workspace.installerUserId)) {
-      void this.inbox.createIntegrationNotification({
-        userId: workspace.installerUserId,
-        organizationId,
-        type: 'INTEGRATION_DISCONNECTED',
-        title: 'Slack disconnected',
-        description: 'Your Slack workspace was disconnected from Collabute. Reconnect it in Settings to keep using it.',
-        metadata: { integration: 'slack' },
-      });
-    } else if (workspace.installerUserId) {
-      this.logger.warn(
-        `Skipped Slack disconnected notification for org ${organizationId}: stored installerUserId is a legacy Slack user id, not a Collabute user id (resolves on reconnect)`,
-      );
-    } else {
-      this.logger.warn(
-        `Skipped Slack disconnected notification for org ${organizationId}: workspace has no installerUserId`,
-      );
-    }
+    this.integrationNotifications.notifyDisconnected(workspace.installerUserId, 'slack', {
+      organizationId,
+      description:
+        'Your Slack workspace was disconnected from Collabute. Reconnect it in Settings to keep using it.',
+    });
 
     this.logger.log(`Slack workspace disconnected from org ${organizationId}`);
   }

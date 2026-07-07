@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DrizzleService } from '../database';
-import type { InboxClient } from '../common';
 import type { RedisService } from '../redis';
 import { TeamsOAuthService } from './teams-oauth.service';
 
@@ -47,12 +46,12 @@ describe('TeamsOAuthService', () => {
         insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const service = new TeamsOAuthService(
       configServiceMock as never,
       drizzleMock as never,
       redisMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     const state = service['createOAuthState']('org_1', { userId: 'user_1' });
@@ -62,17 +61,14 @@ describe('TeamsOAuthService', () => {
 
     await service.handleCallback('tenant_123', state);
 
-    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user_1',
-        organizationId: 'org_1',
-        type: 'INTEGRATION_CONNECTED',
-        metadata: { integration: 'teams' },
-      }),
+    expect(integrationNotificationsMock.notifyConnected).toHaveBeenCalledWith(
+      'user_1',
+      'teams',
+      expect.objectContaining({ organizationId: 'org_1' }),
     );
   });
 
-  it('skips the connected notification when no installing user is on the state', async () => {
+  it('delegates a connected notification with no installing user when the OAuth state carries none', async () => {
     const { configServiceMock, redisMock } = buildCollaboratorMocks();
     const drizzleMock = {
       db: {
@@ -82,12 +78,12 @@ describe('TeamsOAuthService', () => {
         insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const service = new TeamsOAuthService(
       configServiceMock as never,
       drizzleMock as never,
       redisMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     const state = service['createOAuthState']('org_1', {});
@@ -97,7 +93,11 @@ describe('TeamsOAuthService', () => {
 
     await service.handleCallback('tenant_123', state);
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyConnected).toHaveBeenCalledWith(
+      undefined,
+      'teams',
+      expect.objectContaining({ organizationId: 'org_1' }),
+    );
   });
 
   it('rejects an unsigned raw organization id as OAuth state (CSRF)', async () => {
@@ -110,18 +110,18 @@ describe('TeamsOAuthService', () => {
         insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const service = new TeamsOAuthService(
       configServiceMock as never,
       drizzleMock as never,
       redisMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await expect(service.handleCallback('tenant_123', 'org_1')).rejects.toThrow(
       BadRequestException,
     );
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyConnected).not.toHaveBeenCalled();
   });
 
   it('fires a disconnected notification using the tenant installerUserId', async () => {
@@ -138,27 +138,24 @@ describe('TeamsOAuthService', () => {
         delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const service = new TeamsOAuthService(
       configServiceMock as never,
       drizzleMock as never,
       redisMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.disconnect('org_1');
 
-    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user_1',
-        organizationId: 'org_1',
-        type: 'INTEGRATION_DISCONNECTED',
-        metadata: { integration: 'teams' },
-      }),
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      'user_1',
+      'teams',
+      expect.objectContaining({ organizationId: 'org_1' }),
     );
   });
 
-  it('skips the disconnected notification when the tenant has no installerUserId', async () => {
+  it('delegates a disconnected notification with no installer when the tenant has none on file', async () => {
     const { configServiceMock, redisMock } = buildCollaboratorMocks();
     const drizzleMock = {
       db: {
@@ -172,17 +169,21 @@ describe('TeamsOAuthService', () => {
         delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const service = new TeamsOAuthService(
       configServiceMock as never,
       drizzleMock as never,
       redisMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.disconnect('org_1');
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      null,
+      'teams',
+      expect.objectContaining({ organizationId: 'org_1' }),
+    );
   });
 
   it('throws when disconnecting an organization with no connected tenant', async () => {
@@ -195,15 +196,15 @@ describe('TeamsOAuthService', () => {
         delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const service = new TeamsOAuthService(
       configServiceMock as never,
       drizzleMock as never,
       redisMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await expect(service.disconnect('org_1')).rejects.toThrow(BadRequestException);
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@ import {
   teamsSuggestions,
   teamsTenants,
 } from '../database';
-import { InboxClient } from '../common';
+import { IntegrationNotificationService } from '../common';
 import { RedisService } from '../redis';
 
 interface TeamsOAuthState {
@@ -58,7 +58,7 @@ export class TeamsOAuthService {
     private readonly configService: ConfigService,
     private readonly drizzle: DrizzleService,
     private readonly redis: RedisService,
-    private readonly inbox: InboxClient,
+    private readonly integrationNotifications: IntegrationNotificationService,
   ) {
     this.appId = this.configService.get<string>('TEAMS_APP_ID') ?? '';
     this.redirectUri = this.configService.get<string>('TEAMS_REDIRECT_URI') ?? '';
@@ -120,20 +120,10 @@ export class TeamsOAuthService {
 
     this.logger.log(`Teams tenant ${tenantId} connected to org ${organizationId}`);
 
-    if (userId) {
-      void this.inbox.createIntegrationNotification({
-        userId,
-        organizationId,
-        type: 'INTEGRATION_CONNECTED',
-        title: 'Microsoft Teams connected',
-        description: `Your Microsoft Teams tenant${tenantName ? ` "${tenantName}"` : ''} is now connected to Collabute.`,
-        metadata: { integration: 'teams' },
-      });
-    } else {
-      this.logger.warn(
-        `Skipped Teams connected notification for org ${organizationId}: no installing user on OAuth state`,
-      );
-    }
+    this.integrationNotifications.notifyConnected(userId, 'teams', {
+      organizationId,
+      description: `Your Microsoft Teams tenant${tenantName ? ` "${tenantName}"` : ''} is now connected to Collabute.`,
+    });
 
     return parsedState;
   }
@@ -207,21 +197,11 @@ export class TeamsOAuthService {
 
     await this.drizzle.db.delete(teamsTenants).where(eq(teamsTenants.id, tenant.id));
 
-    if (tenant.installerUserId) {
-      void this.inbox.createIntegrationNotification({
-        userId: tenant.installerUserId,
-        organizationId,
-        type: 'INTEGRATION_DISCONNECTED',
-        title: 'Microsoft Teams disconnected',
-        description:
-          'Your Microsoft Teams tenant was disconnected from Collabute. Reconnect it in Settings to keep using it.',
-        metadata: { integration: 'teams' },
-      });
-    } else {
-      this.logger.warn(
-        `Skipped Teams disconnected notification for org ${organizationId}: tenant has no installerUserId`,
-      );
-    }
+    this.integrationNotifications.notifyDisconnected(tenant.installerUserId, 'teams', {
+      organizationId,
+      description:
+        'Your Microsoft Teams tenant was disconnected from Collabute. Reconnect it in Settings to keep using it.',
+    });
 
     this.logger.log(`Teams tenant disconnected from org ${organizationId}`);
   }

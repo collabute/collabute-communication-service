@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { DrizzleService, teamsChannels, teamsTenants } from '../database';
-import { InboxClient } from '../common';
+import { IntegrationNotificationService } from '../common';
 import { TeamsApiService } from './teams-api.service';
 import { TeamsChannelMonitorService } from './teams-channel-monitor.service';
 import { TeamsMessageBufferService } from './teams-message-buffer.service';
@@ -26,7 +26,7 @@ export class TeamsEventsService {
     private readonly monitorService: TeamsChannelMonitorService,
     private readonly filterService: TeamsMessageFilterService,
     private readonly bufferService: TeamsMessageBufferService,
-    private readonly inbox: InboxClient,
+    private readonly integrationNotifications: IntegrationNotificationService,
   ) {}
 
   async handleActivity(activity: BotActivity): Promise<void> {
@@ -138,21 +138,11 @@ export class TeamsEventsService {
         return;
       }
 
-      if (installerUserId) {
-        void this.inbox.createIntegrationNotification({
-          userId: installerUserId,
-          organizationId,
-          type: 'INTEGRATION_DISCONNECTED',
-          title: 'Microsoft Teams disconnected',
-          description:
-            'Collabute was removed from a Microsoft Teams team. If this was unintentional, reconnect it in Settings.',
-          metadata: { integration: 'teams' },
-        });
-      } else {
-        this.logger.warn(
-          `Skipped Teams bot-removed notification for org ${organizationId}: tenant has no installerUserId`,
-        );
-      }
+      this.integrationNotifications.notifyDisconnected(installerUserId, 'teams', {
+        organizationId,
+        description:
+          'Collabute was removed from a Microsoft Teams team. If this was unintentional, reconnect it in Settings.',
+      });
       return;
     }
 

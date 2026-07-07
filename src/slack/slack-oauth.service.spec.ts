@@ -5,7 +5,7 @@ jest.mock('@paralleldrive/cuid2', () => ({
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DrizzleService } from '../database';
-import type { InboxClient, TokenEncryptionService } from '../common';
+import type { IntegrationNotificationService, TokenEncryptionService } from '../common';
 import type { RedisService } from '../redis';
 import { SlackOAuthService } from './slack-oauth.service';
 
@@ -72,11 +72,18 @@ describe('SlackOAuthService', () => {
       isAvailable: jest.fn().mockReturnValue(false),
       setIfAbsent: jest.fn().mockResolvedValue(true),
     } as unknown as RedisService;
-    const inbox = {
-      createIntegrationNotification: jest.fn().mockResolvedValue(undefined),
-    } as unknown as InboxClient;
+    const integrationNotifications = {
+      notifyConnected: jest.fn(),
+      notifyDisconnected: jest.fn(),
+    } as unknown as IntegrationNotificationService;
 
-    service = new SlackOAuthService(configService, drizzle, tokenEncryption, redis, inbox);
+    service = new SlackOAuthService(
+      configService,
+      drizzle,
+      tokenEncryption,
+      redis,
+      integrationNotifications,
+    );
   });
 
   // Build a valid signed OAuth state for the given org (raw/unsigned state is
@@ -278,13 +285,13 @@ describe('SlackOAuthService', () => {
         insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const scopedService = new SlackOAuthService(
       configService as never,
       drizzleMock as never,
       tokenEncryption as never,
       redis as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     const state = scopedService['createOAuthState']('org_1', { userId: 'user_1' });
@@ -303,17 +310,14 @@ describe('SlackOAuthService', () => {
 
     await scopedService.handleCallback('code_123', state);
 
-    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user_1',
-        organizationId: 'org_1',
-        type: 'INTEGRATION_CONNECTED',
-        metadata: { integration: 'slack' },
-      }),
+    expect(integrationNotificationsMock.notifyConnected).toHaveBeenCalledWith(
+      'user_1',
+      'slack',
+      expect.objectContaining({ organizationId: 'org_1' }),
     );
   });
 
-  it('skips the connected notification when no installing user is on the state', async () => {
+  it('delegates a connected notification with no installing user when the OAuth state carries none', async () => {
     const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
     // Same two-call select sequencing as the previous test (see comment
     // above): org lookup first, then an empty existing-workspace lookup.
@@ -331,13 +335,13 @@ describe('SlackOAuthService', () => {
         insert: jest.fn(() => ({ values: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const scopedService = new SlackOAuthService(
       configService as never,
       drizzleMock as never,
       tokenEncryption as never,
       redis as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     const state = scopedService['createOAuthState']('org_1', {});
@@ -356,7 +360,11 @@ describe('SlackOAuthService', () => {
 
     await scopedService.handleCallback('code_123', state);
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyConnected).toHaveBeenCalledWith(
+      undefined,
+      'slack',
+      expect.objectContaining({ organizationId: 'org_1' }),
+    );
   });
 
   it('fires a disconnected notification using the workspace installerUserId', async () => {
@@ -373,28 +381,25 @@ describe('SlackOAuthService', () => {
         delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const scopedService = new SlackOAuthService(
       configService as never,
       drizzleMock as never,
       tokenEncryption as never,
       redis as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await scopedService.disconnect('org_1');
 
-    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user_1',
-        organizationId: 'org_1',
-        type: 'INTEGRATION_DISCONNECTED',
-        metadata: { integration: 'slack' },
-      }),
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      'user_1',
+      'slack',
+      expect.objectContaining({ organizationId: 'org_1' }),
     );
   });
 
-  it('skips the disconnected notification when the workspace has no installerUserId', async () => {
+  it('delegates a disconnected notification with no installer when the workspace has none on file', async () => {
     const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
     const drizzleMock = {
       db: {
@@ -408,21 +413,25 @@ describe('SlackOAuthService', () => {
         delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const scopedService = new SlackOAuthService(
       configService as never,
       drizzleMock as never,
       tokenEncryption as never,
       redis as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await scopedService.disconnect('org_1');
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      null,
+      'slack',
+      expect.objectContaining({ organizationId: 'org_1' }),
+    );
   });
 
-  it('skips the disconnected notification when installerUserId is a legacy Slack user id', async () => {
+  it('delegates a disconnected notification with the raw stored id when it is a legacy Slack user id (the shared helper decides whether to skip)', async () => {
     const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
     const drizzleMock = {
       db: {
@@ -436,17 +445,21 @@ describe('SlackOAuthService', () => {
         delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
       },
     };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
     const scopedService = new SlackOAuthService(
       configService as never,
       drizzleMock as never,
       tokenEncryption as never,
       redis as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await scopedService.disconnect('org_1');
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      'U0123ABCDE',
+      'slack',
+      expect.objectContaining({ organizationId: 'org_1' }),
+    );
   });
 });

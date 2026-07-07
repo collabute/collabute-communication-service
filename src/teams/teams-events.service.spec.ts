@@ -44,7 +44,7 @@ describe('TeamsEventsService', () => {
     const monitorMock = {};
     const filterMock = {};
     const bufferMock = {};
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
 
     const service = new TeamsEventsService(
       drizzleMock as never,
@@ -52,7 +52,7 @@ describe('TeamsEventsService', () => {
       monitorMock as never,
       filterMock as never,
       bufferMock as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.handleActivity({
@@ -64,13 +64,10 @@ describe('TeamsEventsService', () => {
     } as never);
 
     expect(drizzleMock.db.update).toHaveBeenCalled();
-    expect(inboxMock.createIntegrationNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: 'user_1',
-        organizationId: 'org_1',
-        type: 'INTEGRATION_DISCONNECTED',
-        metadata: { integration: 'teams' },
-      }),
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      'user_1',
+      'teams',
+      expect.objectContaining({ organizationId: 'org_1' }),
     );
   });
 
@@ -87,7 +84,7 @@ describe('TeamsEventsService', () => {
       [{ id: 'channel_row_1' }], // another team's channel is still app-installed
     ]);
     const teamsApiMock = { listChannels: jest.fn() };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
 
     const service = new TeamsEventsService(
       drizzleMock as never,
@@ -95,7 +92,7 @@ describe('TeamsEventsService', () => {
       {} as never,
       {} as never,
       {} as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.handleActivity({
@@ -109,10 +106,10 @@ describe('TeamsEventsService', () => {
     // The removed team's channels are still marked not-installed even though
     // the tenant-wide notification is suppressed.
     expect(drizzleMock.db.update).toHaveBeenCalled();
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).not.toHaveBeenCalled();
   });
 
-  it('skips the disconnected notification when the tenant has no installerUserId', async () => {
+  it('delegates a disconnected notification with no installer when the tenant has none on file', async () => {
     const drizzleMock = buildDrizzleMock([
       [
         {
@@ -125,7 +122,7 @@ describe('TeamsEventsService', () => {
       [],
     ]);
     const teamsApiMock = { listChannels: jest.fn() };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
 
     const service = new TeamsEventsService(
       drizzleMock as never,
@@ -133,7 +130,7 @@ describe('TeamsEventsService', () => {
       {} as never,
       {} as never,
       {} as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.handleActivity({
@@ -144,7 +141,11 @@ describe('TeamsEventsService', () => {
       channelData: { tenant: { id: 'tenant_abc' }, team: { id: 'team_1', name: 'Engineering' } },
     } as never);
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).toHaveBeenCalledWith(
+      null,
+      'teams',
+      expect.objectContaining({ organizationId: 'org_1' }),
+    );
   });
 
   it('does not fire a notification when a member other than the bot is removed', async () => {
@@ -159,7 +160,7 @@ describe('TeamsEventsService', () => {
       ],
     ]);
     const teamsApiMock = { listChannels: jest.fn() };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
 
     const service = new TeamsEventsService(
       drizzleMock as never,
@@ -167,7 +168,7 @@ describe('TeamsEventsService', () => {
       {} as never,
       {} as never,
       {} as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.handleActivity({
@@ -179,7 +180,7 @@ describe('TeamsEventsService', () => {
     } as never);
 
     expect(drizzleMock.db.update).not.toHaveBeenCalled();
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).not.toHaveBeenCalled();
   });
 
   it('does not fire a notification for bot-added activity', async () => {
@@ -194,7 +195,7 @@ describe('TeamsEventsService', () => {
       ],
     ]);
     const teamsApiMock = { listChannels: jest.fn().mockResolvedValue([]) };
-    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const integrationNotificationsMock = { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() };
 
     const service = new TeamsEventsService(
       drizzleMock as never,
@@ -202,7 +203,7 @@ describe('TeamsEventsService', () => {
       {} as never,
       {} as never,
       {} as never,
-      inboxMock as never,
+      integrationNotificationsMock as never,
     );
 
     await service.handleActivity({
@@ -213,6 +214,6 @@ describe('TeamsEventsService', () => {
       channelData: { tenant: { id: 'tenant_abc' }, team: { id: 'team_1', name: 'Engineering' } },
     } as never);
 
-    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+    expect(integrationNotificationsMock.notifyDisconnected).not.toHaveBeenCalled();
   });
 });

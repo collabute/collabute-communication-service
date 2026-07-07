@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { postToGateway } from './gateway-http';
 
 export type MemoryIntentType =
   | 'chat'
@@ -88,21 +89,9 @@ export class GatewayMemoryClient {
 
   private async post<T>(path: string, body: unknown): Promise<T> {
     const url = `${this.gatewayUrl}${path}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), TIMEOUT);
 
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-internal-key': this.internalKey,
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
+      const response = await postToGateway(url, body, this.internalKey, TIMEOUT);
 
       if (!response.ok) {
         const errorBody = await response.text().catch(() => 'Unknown error');
@@ -111,8 +100,6 @@ export class GatewayMemoryClient {
 
       return response.json() as Promise<T>;
     } catch (error) {
-      clearTimeout(timeoutId);
-
       if (error instanceof Error && error.name === 'AbortError') {
         throw new Error(`Gateway ${path} timeout after ${TIMEOUT}ms`);
       }

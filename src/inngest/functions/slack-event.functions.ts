@@ -3,7 +3,7 @@ import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
 import { InboxClient } from '../../common/clients/inbox.client';
-import { buildSlackTokensRevokedNotification } from './slack-tokens-revoked-notification';
+import { IntegrationNotificationService } from '../../common/integration-notification';
 
 const {
   slackMessageThreads,
@@ -17,12 +17,14 @@ const taskServiceUrl = process.env.TASK_SERVICE_URL ?? 'http://localhost:3004';
 const internalKey = process.env.INTERNAL_SERVICE_KEY;
 
 // This module has no NestJS DI (plain exported Inngest functions), so
-// InboxClient is instantiated directly as a module-level singleton, the same
-// way `taskServiceUrl`/`internalKey` above are derived straight from
-// `process.env` rather than through a NestJS-provided ConfigService.
+// InboxClient/IntegrationNotificationService are instantiated directly as
+// module-level singletons, the same way `taskServiceUrl`/`internalKey` above
+// are derived straight from `process.env` rather than through a
+// NestJS-provided ConfigService.
 const inboxClient = new InboxClient({
   get: (key: string) => process.env[key],
 } as never);
+const integrationNotifications = new IntegrationNotificationService(inboxClient);
 
 const FETCH_TIMEOUT_MS = 5000;
 
@@ -688,24 +690,11 @@ export const handleSlackTokensRevoked = inngest.createFunction(
           organizationId: workspace.organizationId,
         });
 
-        const notification = buildSlackTokensRevokedNotification({
+        integrationNotifications.notifyDisconnected(workspace.installerUserId, 'slack', {
           organizationId: workspace.organizationId,
-          installerUserId: workspace.installerUserId,
-          hasBotTokenRevocation: true,
+          description:
+            'Your Slack workspace was disconnected from Collabute (Slack reported the connection was revoked). Reconnect it in Settings to keep using it.',
         });
-
-        if (notification) {
-          await inboxClient.createIntegrationNotification(notification).catch((error: unknown) => {
-            logger.warn('Failed to send Slack tokens_revoked notification', {
-              organizationId: workspace.organizationId,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          });
-        } else {
-          logger.warn('Skipped Slack disconnected notification: no usable installerUserId on file', {
-            organizationId: workspace.organizationId,
-          });
-        }
       }
     }
 
