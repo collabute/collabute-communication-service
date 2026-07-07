@@ -37,4 +37,14 @@ describe('buildSlackTokensRevokedNotification', () => {
 
     expect(result).toBeNull();
   });
+
+  it('returns null when the stored installerUserId is a legacy Slack user id', () => {
+    const result = buildSlackTokensRevokedNotification({
+      organizationId: 'org_1',
+      installerUserId: 'U0123ABCDE',
+      hasBotTokenRevocation: true,
+    });
+
+    expect(result).toBeNull();
+  });
 });

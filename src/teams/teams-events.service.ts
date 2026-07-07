@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { DrizzleService, teamsChannels, teamsTenants } from '../database';
 import { InboxClient } from '../common';
 import { TeamsApiService } from './teams-api.service';
@@ -99,7 +99,44 @@ export class TeamsEventsService {
 
     const botRemoved = activity.membersRemoved?.some((member) => member.id === botId);
     if (botRemoved) {
-      this.logger.warn(`Bot removed from a team for org ${organizationId}`);
+      const removedTeamId = activity.channelData?.team?.id;
+
+      if (removedTeamId) {
+        // Bot is only gone from this one team — stop treating its channels
+        // as postable so channel selection (teams-api/teams-share) doesn't
+        // keep targeting a team the bot can no longer reach.
+        await this.drizzle.db
+          .update(teamsChannels)
+          .set({ appInstalled: false })
+          .where(
+            and(
+              eq(teamsChannels.tenantRecordId, tenantRecordId),
+              eq(teamsChannels.teamId, removedTeamId),
+            ),
+          );
+        this.logger.warn(
+          `Bot removed from team ${removedTeamId} for org ${organizationId}; marked its channels as not installed`,
+        );
+      } else {
+        this.logger.warn(
+          `Bot removed from a team for org ${organizationId} (no team id on event; channel install state unchanged)`,
+        );
+      }
+
+      const [stillInstalled] = await this.drizzle.db
+        .select({ id: teamsChannels.id })
+        .from(teamsChannels)
+        .where(
+          and(eq(teamsChannels.tenantRecordId, tenantRecordId), eq(teamsChannels.appInstalled, true)),
+        )
+        .limit(1);
+
+      if (stillInstalled) {
+        this.logger.log(
+          `Bot removed from a team for org ${organizationId}, but other teams remain installed; skipping disconnected notification`,
+        );
+        return;
+      }
 
       if (installerUserId) {
         void this.inbox.createIntegrationNotification({

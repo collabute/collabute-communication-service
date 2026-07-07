@@ -16,6 +16,9 @@ export const slackWorkspaces = pgTable(
     capabilitiesSyncedAt: timestamp('capabilities_synced_at', { withTimezone: true }),
 
     botUserId: text('bot_user_id').notNull(),
+    // Collabute user id of the installer (from the signed OAuth state), used
+    // to route connect/disconnect notifications — NOT the Slack user id.
+    // Mirrors teamsTenants.installerUserId semantics.
     installerUserId: text('installer_user_id'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

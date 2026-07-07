@@ -702,7 +702,7 @@ export const handleSlackTokensRevoked = inngest.createFunction(
             });
           });
         } else {
-          logger.warn('Skipped Slack disconnected notification: no installerUserId on file', {
+          logger.warn('Skipped Slack disconnected notification: no usable installerUserId on file', {
             organizationId: workspace.organizationId,
           });
         }

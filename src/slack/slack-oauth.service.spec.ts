@@ -81,8 +81,8 @@ describe('SlackOAuthService', () => {
 
   // Build a valid signed OAuth state for the given org (raw/unsigned state is
   // rejected since the CSRF fix).
-  function signedStateFor(organizationId: string): string {
-    const url = service.getInstallUrl(organizationId);
+  function signedStateFor(organizationId: string, userId?: string): string {
+    const url = service.getInstallUrl(organizationId, userId ? { userId } : {});
     return new URL(url).searchParams.get('state') ?? '';
   }
 
@@ -128,7 +128,7 @@ describe('SlackOAuthService', () => {
   });
 
   it('persists granted bot scopes and channel capabilities for new installs', async () => {
-    const state = signedStateFor('org-123');
+    const state = signedStateFor('org-123', 'user-abc');
     mockSelectSequence([[{ id: 'org-123' }], []]);
     (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
@@ -143,6 +143,8 @@ describe('SlackOAuthService', () => {
 
     await service.handleCallback('oauth-code', state);
 
+    // installerUserId must be the Collabute user id carried on the signed
+    // OAuth state, not Slack's authed_user.id ('U123').
     expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         teamId: 'T123',
@@ -153,7 +155,7 @@ describe('SlackOAuthService', () => {
         canReadPrivateChannels: true,
         capabilitiesSyncedAt: expect.any(Date),
         botUserId: 'B123',
-        installerUserId: 'U123',
+        installerUserId: 'user-abc',
         organizationId: 'org-123',
       }),
     );
@@ -200,7 +202,7 @@ describe('SlackOAuthService', () => {
   });
 
   it('updates existing workspace rows atomically on reinstall', async () => {
-    const state = signedStateFor('org-123');
+    const state = signedStateFor('org-123', 'user-abc');
     mockSelectSequence([[{ id: 'org-123' }], [{ teamId: 'T123', organizationId: 'org-123' }]]);
     (global as Record<string, unknown>).fetch = jest.fn().mockResolvedValue({
       json: jest.fn().mockResolvedValue({
@@ -215,6 +217,8 @@ describe('SlackOAuthService', () => {
 
     await service.handleCallback('oauth-code', state);
 
+    // installerUserId must be the Collabute user id carried on the signed
+    // OAuth state, not Slack's authed_user.id ('U123').
     expect(updateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         teamName: 'Collabute',
@@ -224,7 +228,7 @@ describe('SlackOAuthService', () => {
         canReadPrivateChannels: false,
         capabilitiesSyncedAt: expect.any(Date),
         botUserId: 'B123',
-        installerUserId: 'U123',
+        installerUserId: 'user-abc',
       }),
     );
   });
@@ -398,6 +402,34 @@ describe('SlackOAuthService', () => {
           from: jest.fn(() => ({
             where: jest.fn(() => ({
               limit: jest.fn().mockResolvedValue([{ id: 'ws_1', installerUserId: null }]),
+            })),
+          })),
+        })),
+        delete: jest.fn(() => ({ where: jest.fn().mockResolvedValue(undefined) })),
+      },
+    };
+    const inboxMock = { createIntegrationNotification: jest.fn().mockResolvedValue(undefined) };
+    const scopedService = new SlackOAuthService(
+      configService as never,
+      drizzleMock as never,
+      tokenEncryption as never,
+      redis as never,
+      inboxMock as never,
+    );
+
+    await scopedService.disconnect('org_1');
+
+    expect(inboxMock.createIntegrationNotification).not.toHaveBeenCalled();
+  });
+
+  it('skips the disconnected notification when installerUserId is a legacy Slack user id', async () => {
+    const { configService, tokenEncryption, redis } = buildCollaboratorMocks();
+    const drizzleMock = {
+      db: {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => ({
+              limit: jest.fn().mockResolvedValue([{ id: 'ws_1', installerUserId: 'U0123ABCDE' }]),
             })),
           })),
         })),

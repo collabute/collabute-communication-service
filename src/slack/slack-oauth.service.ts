@@ -18,6 +18,7 @@ import {
   deriveChannelAccessCapabilities,
   parseSlackScopeString,
 } from './slack-channel-access.util';
+import { looksLikeSlackUserId } from './slack-installer-id.util';
 import { RedisService } from '../redis';
 
 interface SlackOAuthState {
@@ -182,7 +183,10 @@ export class SlackOAuthService {
           canReadPrivateChannels: channelAccess.canReadPrivateChannels,
           capabilitiesSyncedAt,
           botUserId: data.bot_user_id ?? '',
-          installerUserId: data.authed_user?.id,
+          // Collabute user id from the signed OAuth state, not Slack's
+          // authed_user.id — this column feeds connect/disconnect
+          // notifications routed through the gateway inbox.
+          installerUserId: parsedState.userId,
         })
         .where(eq(slackWorkspaces.teamId, data.team.id));
     } else {
@@ -195,7 +199,8 @@ export class SlackOAuthService {
         canReadPrivateChannels: channelAccess.canReadPrivateChannels,
         capabilitiesSyncedAt,
         botUserId: data.bot_user_id ?? '',
-        installerUserId: data.authed_user?.id,
+        // Collabute user id from the signed OAuth state — see comment above.
+        installerUserId: parsedState.userId,
         organizationId,
       });
     }
@@ -287,7 +292,7 @@ export class SlackOAuthService {
 
     await this.drizzle.db.delete(slackWorkspaces).where(eq(slackWorkspaces.id, workspace.id));
 
-    if (workspace.installerUserId) {
+    if (workspace.installerUserId && !looksLikeSlackUserId(workspace.installerUserId)) {
       void this.inbox.createIntegrationNotification({
         userId: workspace.installerUserId,
         organizationId,
@@ -296,6 +301,10 @@ export class SlackOAuthService {
         description: 'Your Slack workspace was disconnected from Collabute. Reconnect it in Settings to keep using it.',
         metadata: { integration: 'slack' },
       });
+    } else if (workspace.installerUserId) {
+      this.logger.warn(
+        `Skipped Slack disconnected notification for org ${organizationId}: stored installerUserId is a legacy Slack user id, not a Collabute user id (resolves on reconnect)`,
+      );
     } else {
       this.logger.warn(
         `Skipped Slack disconnected notification for org ${organizationId}: workspace has no installerUserId`,

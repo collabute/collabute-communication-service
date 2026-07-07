@@ -1,3 +1,5 @@
+import { looksLikeSlackUserId } from '../../slack/slack-installer-id.util';
+
 export interface SlackTokensRevokedNotificationInput {
   organizationId: string;
   installerUserId: string | null;
@@ -24,6 +26,9 @@ export function buildSlackTokensRevokedNotification(
 ): SlackDisconnectedNotification | null {
   if (!input.hasBotTokenRevocation) return null;
   if (!input.installerUserId) return null;
+  // Legacy rows may still hold a raw Slack user id (pre-fix); skip rather
+  // than send the gateway a notification for an id it can't resolve.
+  if (looksLikeSlackUserId(input.installerUserId)) return null;
 
   return {
     userId: input.installerUserId,
