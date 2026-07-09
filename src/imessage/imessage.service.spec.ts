@@ -417,7 +417,7 @@ describe('ImessageService security and relinking', () => {
     );
   });
 
-  it('keeps an active binding while issuing a replacement setup code', async () => {
+  it('resets disabled bindings to pending without replacing an active binding', async () => {
     const settingsOnConflict = jest.fn().mockResolvedValue(undefined);
     const connectionOnConflict = jest.fn().mockResolvedValue(undefined);
     const insert = jest
@@ -444,6 +444,7 @@ describe('ImessageService security and relinking', () => {
     expect(connectionOnConflict).toHaveBeenCalledWith({
       target: expect.any(Array),
       set: {
+        status: expect.anything(),
         verificationCodeHash: expect.any(String),
         verificationExpiresAt: expect.any(Date),
       },

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { and, desc, eq, gt, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import {
   DrizzleService,
   imessageAgentConnections,
@@ -200,6 +200,11 @@ export class ImessageService {
       .onConflictDoUpdate({
         target: [imessageAgentConnections.organizationId, imessageAgentConnections.userId],
         set: {
+          status: sql`CASE
+            WHEN ${imessageAgentConnections.status} = 'disabled'
+              THEN 'pending'
+            ELSE ${imessageAgentConnections.status}
+          END`,
           verificationCodeHash: this.hashSetupCode(rawCode),
           verificationExpiresAt: expiresAt,
         },
