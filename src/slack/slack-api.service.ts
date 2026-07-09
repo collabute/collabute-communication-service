@@ -1166,16 +1166,78 @@ export class SlackApiService {
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to search messages: ${errorDetails}`);
 
-      // Check if it's a scope error
-      if (errorDetails.includes('missing_scope') || errorDetails.includes('not_allowed')) {
-        return {
-          messages: [],
-          total: 0,
-        };
+      if (
+        errorDetails.includes('not_allowed_token_type') ||
+        errorDetails.includes('missing_scope')
+      ) {
+        this.logger.log('Falling back to bounded Slack channel-history search', {
+          organizationId,
+          channelId: options?.channelId,
+        });
+        return this.searchRecentChannelHistory(organizationId, query, options);
       }
 
       throw new InternalServerErrorException(`Failed to search messages: ${errorDetails}`);
     }
+  }
+
+  private async searchRecentChannelHistory(
+    organizationId: string,
+    query: string,
+    options?: { channelId?: string; limit?: number },
+  ): Promise<SlackSearchResult> {
+    const requestedLimit = options?.limit ?? 20;
+    const channels = options?.channelId
+      ? [{ id: options.channelId, name: undefined, isMember: true }]
+      : (await this.listChannels(organizationId)).sort(
+          (left, right) => Number(right.isMember) - Number(left.isMember),
+        );
+    const boundedChannels = channels.filter((channel) => channel.isMember).slice(0, 20);
+    const queryTokens = query
+      .toLowerCase()
+      .split(/\s+/)
+      .map((token) => token.replace(/[^a-z0-9@._-]/g, ''))
+      .filter(Boolean);
+    const matches: SlackMessage[] = [];
+    let successfulChannelReads = 0;
+
+    for (let index = 0; index < boundedChannels.length; index += 5) {
+      const batch = boundedChannels.slice(index, index + 5);
+      const results = await Promise.all(
+        batch.map(async (channel) => {
+          try {
+            const history = await this.getConversationMessages(organizationId, channel.id, 50);
+            successfulChannelReads += 1;
+            return history.messages
+              .filter((message) => {
+                const text = message.text.toLowerCase();
+                return queryTokens.length > 0 && queryTokens.every((token) => text.includes(token));
+              })
+              .map((message) => ({ ...message, channelName: channel.name }));
+          } catch (error) {
+            this.logger.warn('Skipping unreadable Slack channel during fallback search', {
+              organizationId,
+              channelId: channel.id,
+              error: extractSlackErrorDetails(error),
+            });
+            return [];
+          }
+        }),
+      );
+      matches.push(...results.flat());
+    }
+
+    if (boundedChannels.length > 0 && successfulChannelReads === 0) {
+      throw new InternalServerErrorException(
+        'Slack search failed because no connected channels were readable',
+      );
+    }
+
+    matches.sort((left, right) => right.timestamp.localeCompare(left.timestamp));
+    return {
+      messages: matches.slice(0, requestedLimit),
+      total: matches.length,
+    };
   }
 
   /**

@@ -8,6 +8,7 @@ import { RedisModule } from './redis';
 import { InngestModule } from './inngest';
 import { SlackModule } from './slack';
 import { TeamsModule } from './teams';
+import { ImessageModule } from './imessage';
 import { NotificationsModule } from './notifications';
 import { ContextGraphModule } from './context-graph/context-graph.module';
 import { ScheduledJobsModule } from './scheduled-jobs/scheduled-jobs.module';
@@ -29,6 +30,7 @@ import { AppController } from './app.controller';
     InngestModule,
     SlackModule,
     TeamsModule,
+    ImessageModule,
     NotificationsModule,
     ContextGraphModule,
     ScheduleModule.forRoot(),

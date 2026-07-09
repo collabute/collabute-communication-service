@@ -48,6 +48,14 @@ describe('SlackApiService', () => {
     return error;
   }
 
+  function createSlackError(code: string): Error & { data?: { error?: string } } {
+    const error = new Error(`An API error occurred: ${code}`) as Error & {
+      data?: { error?: string };
+    };
+    error.data = { error: code };
+    return error;
+  }
+
   beforeEach(() => {
     const drizzle = { db: {} } as DrizzleService;
     const tokenEncryption = {
@@ -304,5 +312,55 @@ describe('SlackApiService', () => {
     await expect(service.listChannels(organizationId)).rejects.toThrow(
       'Failed to list Slack channels: token_expired',
     );
+  });
+
+  it('falls back to readable channel history when Slack rejects bot-token search', async () => {
+    const search = jest.fn().mockRejectedValue(createSlackError('not_allowed_token_type'));
+    jest.spyOn(service, 'getClientForOrg').mockResolvedValue({
+      client: { search: { messages: search } } as never,
+      workspaceId,
+    });
+    jest
+      .spyOn(service, 'listChannels')
+      .mockResolvedValue([{ id: 'C123', name: 'general', isPrivate: false, isMember: true }]);
+    jest.spyOn(service, 'getConversationMessages').mockResolvedValue({
+      messages: [
+        {
+          ts: '1',
+          text: 'Sadi owns the mobile launch',
+          channelId: 'C123',
+          timestamp: '2026-07-09T12:00:00.000Z',
+        },
+        {
+          ts: '2',
+          text: 'Unrelated update',
+          channelId: 'C123',
+          timestamp: '2026-07-09T13:00:00.000Z',
+        },
+      ],
+      hasMore: false,
+    });
+
+    await expect(service.searchMessages(organizationId, 'Sadi', { limit: 10 })).resolves.toEqual({
+      messages: [
+        expect.objectContaining({
+          text: 'Sadi owns the mobile launch',
+          channelId: 'C123',
+          channelName: 'general',
+        }),
+      ],
+      total: 1,
+    });
+  });
+
+  it('does not turn invalid Slack credentials into an empty successful search', async () => {
+    jest.spyOn(service, 'getClientForOrg').mockResolvedValue({
+      client: {
+        search: { messages: jest.fn().mockRejectedValue(createSlackError('invalid_auth')) },
+      } as never,
+      workspaceId,
+    });
+
+    await expect(service.searchMessages(organizationId, 'Sadi')).rejects.toThrow('invalid_auth');
   });
 });
