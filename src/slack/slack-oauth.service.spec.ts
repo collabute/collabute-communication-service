@@ -59,6 +59,8 @@ describe('SlackOAuthService', () => {
             return 'https://api.collabute.com/api/slack/oauth/callback';
           case 'INTERNAL_SERVICE_KEY':
             return 'state-secret';
+          case 'FRONTEND_URL':
+            return 'https://dev.collabute.ai/';
           default:
             return undefined;
         }
@@ -113,6 +115,8 @@ describe('SlackOAuthService', () => {
             return 'https://api.collabute.com/api/slack/oauth/callback';
           case 'INTERNAL_SERVICE_KEY':
             return 'state-secret';
+          case 'FRONTEND_URL':
+            return 'https://dev.collabute.ai/';
           default:
             return undefined;
         }
@@ -187,13 +191,34 @@ describe('SlackOAuthService', () => {
       }),
     });
 
-    await expect(service.handleCallback('oauth-code', state ?? '')).resolves.toEqual({
-      organizationId: 'org-123',
-      returnTo: 'mobile',
-    });
+    await expect(service.handleCallback('oauth-code', state ?? '')).resolves.toEqual(
+      expect.objectContaining({
+        organizationId: 'org-123',
+        returnTo: 'mobile',
+      }),
+    );
   });
 
-  it('preserves the mobile redirect target even when state validation fails', () => {
+  it('uses signed web state and returns callbacks to the frontend', () => {
+    const url = service.getInstallUrl('org-123', { returnTo: 'web' });
+    const state = new URL(url).searchParams.get('state');
+
+    expect(state).toBeTruthy();
+    expect(service.resolveCallbackRedirect('success', undefined, state ?? undefined)).toBe(
+      'https://dev.collabute.ai/app/integrations?provider=slack&status=success',
+    );
+    expect(
+      service.resolveCallbackRedirect(
+        'error',
+        'token=secret&error_description=private',
+        state ?? undefined,
+      ),
+    ).toBe(
+      'https://dev.collabute.ai/app/integrations?provider=slack&status=error&error=oauth_failed',
+    );
+  });
+
+  it('does not trust a return target when state validation fails', () => {
     const url = service.getInstallUrl('org-123', { returnTo: 'mobile' });
     const state = new URL(url).searchParams.get('state');
     const decoded = JSON.parse(Buffer.from(state ?? '', 'base64url').toString('utf8')) as {
@@ -204,7 +229,7 @@ describe('SlackOAuthService', () => {
     ).toString('base64url');
 
     expect(service.resolveCallbackRedirect('error', 'invalid_state', tampered)).toBe(
-      'collabute-mobile://integrations/oauth-complete?provider=slack&status=error&error=invalid_state',
+      'collabute://open?integration=slack&status=error&error=invalid_state',
     );
   });
 

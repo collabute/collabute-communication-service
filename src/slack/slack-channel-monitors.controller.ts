@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { and, desc, eq } from 'drizzle-orm';
 import { CurrentUser, InternalAuthGuard, type RequestUser } from '../common';
+import { Permission, RequirePermissions } from '../common/guards/permissions.guard';
 import { DrizzleService, slackChannelMonitors } from '../database';
 import {
   CreateChannelMonitorSchema,
@@ -26,6 +27,7 @@ export class SlackChannelMonitorsController {
   constructor(private readonly drizzle: DrizzleService) {}
 
   @Get()
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async list(@CurrentUser() user: RequestUser): Promise<ChannelMonitor[]> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');
@@ -40,6 +42,7 @@ export class SlackChannelMonitorsController {
   }
 
   @Post()
+  @RequirePermissions(Permission.INTEGRATION_CONFIGURE)
   async create(
     @CurrentUser() user: RequestUser,
     @Body() input: CreateChannelMonitorInput,
@@ -91,6 +94,7 @@ export class SlackChannelMonitorsController {
   }
 
   @Patch(':id')
+  @RequirePermissions(Permission.INTEGRATION_CONFIGURE)
   async update(
     @CurrentUser() user: RequestUser,
     @Param('id') id: string,
@@ -128,6 +132,7 @@ export class SlackChannelMonitorsController {
   }
 
   @Delete(':id')
+  @RequirePermissions(Permission.INTEGRATION_CONFIGURE)
   async remove(
     @CurrentUser() user: RequestUser,
     @Param('id') id: string,

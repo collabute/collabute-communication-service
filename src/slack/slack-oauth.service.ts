@@ -23,8 +23,10 @@ import { RedisService } from '../redis';
 interface SlackOAuthState {
   organizationId: string;
   userId?: string;
-  returnTo?: 'mobile';
+  returnTo?: SlackOAuthReturnTarget;
 }
+
+type SlackOAuthReturnTarget = 'mobile' | 'web';
 
 interface ParsedSlackOAuthState extends SlackOAuthState {
   nonce?: string;
@@ -40,8 +42,17 @@ interface SignedSlackOAuthState extends SlackOAuthState {
 
 interface SlackOAuthInstallOptions {
   userId?: string;
-  returnTo?: 'mobile';
+  returnTo?: SlackOAuthReturnTarget;
 }
+
+const SAFE_OAUTH_ERROR_CODES = new Set([
+  'access_denied',
+  'expired_or_invalid_state',
+  'invalid_state',
+  'missing_code',
+  'missing_params',
+  'oauth_failed',
+]);
 
 @Injectable()
 export class SlackOAuthService {
@@ -231,6 +242,14 @@ export class SlackOAuthService {
       return `collabute-mobile://integrations/oauth-complete?${params.toString()}`;
     }
 
+    if (returnTo === 'web') {
+      const params = new URLSearchParams({ provider: 'slack', status });
+      if (status === 'error') {
+        params.set('error', this.safeOAuthErrorCode(error));
+      }
+      return `${this.frontendUrl}/app/integrations?${params.toString()}`;
+    }
+
     if (status === 'success') {
       return (
         this.configService.get<string>('SLACK_SUCCESS_REDIRECT_URI') ??
@@ -357,15 +376,8 @@ export class SlackOAuthService {
     }
   }
 
-  private peekReturnTo(stateParam: string): 'mobile' | undefined {
-    try {
-      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as {
-        returnTo?: unknown;
-      };
-      return decoded.returnTo === 'mobile' ? 'mobile' : undefined;
-    } catch {
-      return this.tryParseState(stateParam)?.returnTo;
-    }
+  private peekReturnTo(stateParam: string): SlackOAuthReturnTarget | undefined {
+    return this.tryParseState(stateParam)?.returnTo;
   }
 
   private tryParseSignedState(stateParam: string): ParsedSlackOAuthState | null {
@@ -390,7 +402,12 @@ export class SlackOAuthService {
         provider: decoded.provider,
         organizationId: decoded.organizationId,
         userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
-        returnTo: decoded.returnTo === 'mobile' ? ('mobile' as const) : undefined,
+        returnTo:
+          decoded.returnTo === 'mobile'
+            ? ('mobile' as const)
+            : decoded.returnTo === 'web'
+              ? ('web' as const)
+              : undefined,
         exp: decoded.exp,
         nonce: decoded.nonce,
       };
@@ -402,7 +419,7 @@ export class SlackOAuthService {
       return {
         organizationId: decoded.organizationId,
         userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
-        returnTo: decoded.returnTo === 'mobile' ? 'mobile' : undefined,
+        returnTo: payload.returnTo,
         nonce: decoded.nonce,
         exp: decoded.exp,
       };
@@ -451,6 +468,17 @@ export class SlackOAuthService {
       throw new BadRequestException('Slack OAuth state signing is not configured');
     }
     return createHmac('sha256', this.stateSecret).update(JSON.stringify(payload)).digest('hex');
+  }
+
+  private get frontendUrl(): string {
+    return (this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    );
+  }
+
+  private safeOAuthErrorCode(error?: string): string {
+    return error && SAFE_OAUTH_ERROR_CODES.has(error) ? error : 'oauth_failed';
   }
 
   private async consumeStateNonce(state: ParsedSlackOAuthState): Promise<void> {
