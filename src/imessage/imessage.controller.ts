@@ -9,6 +9,10 @@ import {
   type UpdateImessageSettingsInput,
 } from './imessage.types';
 
+// iMessage is a personal per-user feature: every route operates solely on the
+// requesting user's own connection, so all routes require only the
+// member-level integration:view permission — never the org-admin
+// connect/configure/disconnect permissions.
 @Controller('imessage')
 @UseGuards(InternalAuthGuard)
 export class ImessageController {
@@ -21,13 +25,13 @@ export class ImessageController {
   }
 
   @Post('setup-code')
-  @RequirePermissions(Permission.INTEGRATION_CONNECT)
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async createSetupCode(@CurrentUser() user: RequestUser): Promise<ImessageSetupCodeResult> {
     return this.imessageService.createSetupCode(user);
   }
 
   @Patch('settings')
-  @RequirePermissions(Permission.INTEGRATION_CONFIGURE)
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async updateSettings(
     @CurrentUser() user: RequestUser,
     @Body() body: UpdateImessageSettingsInput,
@@ -41,7 +45,7 @@ export class ImessageController {
   }
 
   @Post('disable')
-  @RequirePermissions(Permission.INTEGRATION_DISCONNECT)
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async disable(@CurrentUser() user: RequestUser): Promise<ImessageStatus> {
     return this.imessageService.disableForUser(user);
   }

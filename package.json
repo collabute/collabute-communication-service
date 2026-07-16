@@ -24,9 +24,9 @@
     "imessage:worker": "tsx src/imessage/imessage.worker.ts",
     "lint": "oxlint src test",
     "lint:fix": "oxlint --fix src test",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:cov": "jest --coverage",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "test:cov": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "teams:package": "tsx teams-app/build-package.ts",
     "teams:package:dev": "ENV_FILE=.env.development pnpm run teams:package",
@@ -111,6 +111,9 @@
       "json",
       "ts"
     ],
+    "moduleNameMapper": {
+      "^@paralleldrive/cuid2$": "<rootDir>/../test/mocks/cuid2.ts"
+    },
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {

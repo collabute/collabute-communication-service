@@ -352,6 +352,8 @@ describe('ImessageRuntimeService', () => {
 
   it('acknowledges a consumed setup code without calling meeting-service', async () => {
     const { bridge, imessageService, meetingClient, runtime, space } = createRuntime();
+    // Setup codes are only consumed for spaces that are not yet connected.
+    (imessageService.resolvePrincipalForSpace as jest.Mock).mockResolvedValue(null);
     (imessageService.consumeSetupCodeFromText as jest.Mock).mockResolvedValue({
       connectionId: 'conn_1',
       kind: 'connected',
@@ -359,7 +361,7 @@ describe('ImessageRuntimeService', () => {
       platformUserId: 'user_1',
     });
 
-    await runtime.handlePhotonMessage(space, createMessage('IMSG-ABC-123'));
+    await runtime.handlePhotonMessage(space, createMessage('IMSG-ABC-234'));
 
     expect(meetingClient.streamAgentChat).not.toHaveBeenCalled();
     expect(bridge.sendText).toHaveBeenCalledWith(
@@ -455,10 +457,14 @@ describe('ImessageService security and relinking', () => {
 describe('ImessageController permissions', () => {
   const reflector = new Reflector();
 
+  // iMessage is a personal per-user feature: every route only touches the
+  // requesting user's own connection, so none may demand the org-admin
+  // integration permissions (connect/configure/disconnect).
   it.each([
-    ['createSetupCode', Permission.INTEGRATION_CONNECT],
-    ['updateSettings', Permission.INTEGRATION_CONFIGURE],
-    ['disable', Permission.INTEGRATION_DISCONNECT],
+    ['getStatus', Permission.INTEGRATION_VIEW],
+    ['createSetupCode', Permission.INTEGRATION_VIEW],
+    ['updateSettings', Permission.INTEGRATION_VIEW],
+    ['disable', Permission.INTEGRATION_VIEW],
   ] as const)('requires the correct permission for %s', (method, permission) => {
     expect(reflector.get(PERMISSIONS_KEY, ImessageController.prototype[method])).toEqual([
       permission,
