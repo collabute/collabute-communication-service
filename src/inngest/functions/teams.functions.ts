@@ -1,6 +1,7 @@
 import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { TeamsMessageBufferService } from '../../teams/teams-message-buffer.service';
+import type { TickLogger } from '../../scheduled-jobs/tick-logger';
 
 const bufferService = new TeamsMessageBufferService();
 
@@ -60,73 +61,58 @@ async function fetchMemoryContext(organizationId: string, channelId: string): Pr
 /**
  * Batch-evaluate buffered Teams messages every 15 minutes
  * (offset from the Slack processor to spread AI load).
+ * Formerly the Inngest `teams-message-buffer-processor` cron; now driven by
+ * ScheduledJobsService.
  */
-export const processTeamsMessageBuffer = inngest.createFunction(
-  {
-    id: 'teams-message-buffer-processor',
-    retries: 2,
-  },
-  { cron: '7,22,37,52 * * * *' },
-  async ({ logger }) => {
-    const groups = await bufferService.getUnprocessedBatch();
+export async function runTeamsMessageBufferTick(logger: TickLogger): Promise<void> {
+  const groups = await bufferService.getUnprocessedBatch();
 
-    if (groups.length === 0) {
-      logger.info('No Teams messages to process in buffer');
-      return { processed: 0, batches: 0 };
-    }
+  if (groups.length === 0) {
+    logger.info('No Teams messages to process in buffer');
+    return;
+  }
 
-    const batchId = groups[0].batchId;
-    const totalMessages = groups.reduce((sum, group) => sum + group.messages.length, 0);
-    logger.info(`Processing ${totalMessages} buffered Teams messages (batch: ${batchId})`);
+  const batchId = groups[0].batchId;
+  const totalMessages = groups.reduce((sum, group) => sum + group.messages.length, 0);
+  logger.info(`Processing ${totalMessages} buffered Teams messages (batch: ${batchId})`);
 
-    let totalProcessed = 0;
+  for (const group of groups) {
+    const { organizationId, channelId, messages } = group;
 
-    for (const group of groups) {
-      const { organizationId, channelId, messages } = group;
+    const memoryContext = await fetchMemoryContext(organizationId, channelId);
 
-      const memoryContext = await fetchMemoryContext(organizationId, channelId);
+    try {
+      const response = await postInternalTeamsEndpoint(
+        '/internal/teams/evaluate-batch',
+        organizationId,
+        {
+          channelId,
+          memoryContext,
+          messages: messages.map((message) => ({
+            aadUserId: message.aadUserId,
+            text: message.text,
+            messageId: message.messageId,
+            replyToId: message.replyToId,
+          })),
+        },
+      );
 
-      try {
-        const response = await postInternalTeamsEndpoint(
-          '/internal/teams/evaluate-batch',
-          organizationId,
-          {
-            channelId,
-            memoryContext,
-            messages: messages.map((message) => ({
-              aadUserId: message.aadUserId,
-              text: message.text,
-              messageId: message.messageId,
-              replyToId: message.replyToId,
-            })),
-          },
+      if (!response.ok) {
+        logger.warn(`Teams batch evaluation failed for channel ${channelId}: ${response.status}`);
+      } else {
+        const result = (await response.json()) as { suggestionsCreated: number };
+        logger.info(
+          `Teams batch evaluation complete: ${result.suggestionsCreated} suggestions created`,
         );
-
-        if (!response.ok) {
-          logger.warn(`Teams batch evaluation failed for channel ${channelId}: ${response.status}`);
-        } else {
-          const result = (await response.json()) as { suggestionsCreated: number };
-          logger.info(
-            `Teams batch evaluation complete: ${result.suggestionsCreated} suggestions created`,
-          );
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        logger.error(`Teams batch evaluation error for channel ${channelId}: ${message}`);
       }
-
-      totalProcessed += messages.length;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      logger.error(`Teams batch evaluation error for channel ${channelId}: ${message}`);
     }
+  }
 
-    await bufferService.markBatchProcessed(batchId);
-
-    return {
-      processed: totalProcessed,
-      batches: groups.length,
-      batchId,
-    };
-  },
-);
+  await bufferService.markBatchProcessed(batchId);
+}
 
 /**
  * Handle Teams proactive trigger events (e.g. emitted after meetings end).
@@ -179,89 +165,71 @@ export const handleTeamsProactiveTrigger = inngest.createFunction(
 );
 
 /**
- * Scheduled scan for Teams owner nudge reminders.
+ * Scheduled scan for Teams owner nudge reminders. Formerly the Inngest
+ * `teams-owner-nudge-scan` cron; now driven by ScheduledJobsService.
  */
-export const runTeamsOwnerNudgeScan = inngest.createFunction(
-  { id: 'teams-owner-nudge-scan', retries: 1 },
-  { cron: '30 * * * *' },
-  async ({ logger }) => {
-    const response = await postInternalTeamsEndpoint(
-      '/internal/teams/proactive/scan-owner-nudges',
-      'system',
-      {},
+export async function runTeamsOwnerNudgeScanTick(logger: TickLogger): Promise<void> {
+  const response = await postInternalTeamsEndpoint(
+    '/internal/teams/proactive/scan-owner-nudges',
+    'system',
+    {},
+  );
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `Teams owner nudge scan failed (${response.status}): ${text || 'unknown error'}`,
     );
+  }
 
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(
-        `Teams owner nudge scan failed (${response.status}): ${text || 'unknown error'}`,
-      );
-    }
-
-    const result = (await response.json()) as { evaluated: number; created: number };
-    logger.info('Teams owner nudge scan complete', result);
-    return result;
-  },
-);
+  const result = (await response.json()) as { evaluated: number; created: number };
+  logger.info('Teams owner nudge scan complete', result);
+}
 
 /**
- * Scheduled scan for Teams no-response follow-ups.
+ * Scheduled scan for Teams no-response follow-ups. Formerly the Inngest
+ * `teams-no-response-followup-scan` cron; now driven by ScheduledJobsService.
  */
-export const runTeamsNoResponseFollowUpScan = inngest.createFunction(
-  { id: 'teams-no-response-followup-scan', retries: 1 },
-  { cron: '45 * * * *' },
-  async ({ logger }) => {
-    const response = await postInternalTeamsEndpoint(
-      '/internal/teams/proactive/scan-no-response',
-      'system',
-      {},
+export async function runTeamsNoResponseFollowUpScanTick(logger: TickLogger): Promise<void> {
+  const response = await postInternalTeamsEndpoint(
+    '/internal/teams/proactive/scan-no-response',
+    'system',
+    {},
+  );
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(
+      `Teams no-response scan failed (${response.status}): ${text || 'unknown error'}`,
     );
+  }
 
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(
-        `Teams no-response scan failed (${response.status}): ${text || 'unknown error'}`,
-      );
-    }
-
-    const result = (await response.json()) as {
-      evaluated: number;
-      created: number;
-      replied: number;
-    };
-    logger.info('Teams no-response follow-up scan complete', result);
-    return result;
-  },
-);
+  const result = (await response.json()) as {
+    evaluated: number;
+    created: number;
+    replied: number;
+  };
+  logger.info('Teams no-response follow-up scan complete', result);
+}
 
 /**
- * Expire stale Teams suggestions hourly.
+ * Expire stale Teams suggestions. Formerly the Inngest
+ * `teams-suggestion-cleanup` cron; now driven by ScheduledJobsService hourly.
  */
-export const cleanupExpiredTeamsSuggestions = inngest.createFunction(
-  { id: 'teams-suggestion-cleanup', retries: 2 },
-  { cron: '20 * * * *' },
-  async ({ logger }) => {
-    const { getDb, schema } = await import('../db');
-    const { sql, eq } = await import('drizzle-orm');
-    const db = getDb();
+export async function runTeamsSuggestionCleanupTick(logger: TickLogger): Promise<void> {
+  const { getDb, schema } = await import('../db');
+  const { sql, eq } = await import('drizzle-orm');
+  const db = getDb();
 
-    const expired = await db
-      .update(schema.teamsSuggestions)
-      .set({ status: 'expired' })
-      .where(
-        sql`${schema.teamsSuggestions.expiresAt} < NOW() AND ${eq(schema.teamsSuggestions.status, 'pending')}`,
-      )
-      .returning({ id: schema.teamsSuggestions.id });
+  const expired = await db
+    .update(schema.teamsSuggestions)
+    .set({ status: 'expired' })
+    .where(
+      sql`${schema.teamsSuggestions.expiresAt} < NOW() AND ${eq(schema.teamsSuggestions.status, 'pending')}`,
+    )
+    .returning({ id: schema.teamsSuggestions.id });
 
-    logger.info(`Expired ${expired.length} stale Teams suggestions`);
-    return { expired: expired.length };
-  },
-);
+  logger.info(`Expired ${expired.length} stale Teams suggestions`);
+}
 
-export const teamsFunctions = [
-  processTeamsMessageBuffer,
-  handleTeamsProactiveTrigger,
-  runTeamsOwnerNudgeScan,
-  runTeamsNoResponseFollowUpScan,
-  cleanupExpiredTeamsSuggestions,
-];
+export const teamsFunctions = [handleTeamsProactiveTrigger];

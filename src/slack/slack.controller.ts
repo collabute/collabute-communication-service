@@ -176,14 +176,14 @@ export class SlackController {
     }
   }
 
-  private parseReturnTo(returnTo?: string): 'mobile' | undefined {
+  private parseReturnTo(returnTo?: string): 'mobile' | 'web' | undefined {
     if (!returnTo) {
       return undefined;
     }
-    if (returnTo !== 'mobile') {
+    if (returnTo !== 'mobile' && returnTo !== 'web') {
       throw new BadRequestException('Unsupported Slack OAuth return target');
     }
-    return 'mobile';
+    return returnTo;
   }
 
   @Post('disconnect')
@@ -201,6 +201,7 @@ export class SlackController {
   }
 
   @Get('channels')
+  @RequirePermissions(Permission.INTEGRATION_VIEW)
   async listChannels(@CurrentUser() user: RequestUser): Promise<SlackChannel[]> {
     if (!user.organizationId) {
       throw new BadRequestException('User must be part of an organization');

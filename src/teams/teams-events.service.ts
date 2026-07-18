@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { DrizzleService, teamsChannels, teamsTenants } from '../database';
+import { IntegrationNotificationService } from '../common';
 import { TeamsApiService } from './teams-api.service';
 import { TeamsChannelMonitorService } from './teams-channel-monitor.service';
 import { TeamsMessageBufferService } from './teams-message-buffer.service';
@@ -25,6 +26,7 @@ export class TeamsEventsService {
     private readonly monitorService: TeamsChannelMonitorService,
     private readonly filterService: TeamsMessageFilterService,
     private readonly bufferService: TeamsMessageBufferService,
+    private readonly integrationNotifications: IntegrationNotificationService,
   ) {}
 
   async handleActivity(activity: BotActivity): Promise<void> {
@@ -49,7 +51,12 @@ export class TeamsEventsService {
 
     switch (activity.type) {
       case 'conversationUpdate':
-        await this.handleConversationUpdate(tenant.id, tenant.organizationId, activity);
+        await this.handleConversationUpdate(
+          tenant.id,
+          tenant.organizationId,
+          tenant.installerUserId,
+          activity,
+        );
         break;
       case 'message':
         await this.handleMessage(tenant.id, tenant.organizationId, activity);
@@ -85,9 +92,60 @@ export class TeamsEventsService {
   private async handleConversationUpdate(
     tenantRecordId: string,
     organizationId: string,
+    installerUserId: string | null,
     activity: BotActivity,
   ): Promise<void> {
     const botId = activity.recipient?.id;
+
+    const botRemoved = activity.membersRemoved?.some((member) => member.id === botId);
+    if (botRemoved) {
+      const removedTeamId = activity.channelData?.team?.id;
+
+      if (removedTeamId) {
+        // Bot is only gone from this one team — stop treating its channels
+        // as postable so channel selection (teams-api/teams-share) doesn't
+        // keep targeting a team the bot can no longer reach.
+        await this.drizzle.db
+          .update(teamsChannels)
+          .set({ appInstalled: false })
+          .where(
+            and(
+              eq(teamsChannels.tenantRecordId, tenantRecordId),
+              eq(teamsChannels.teamId, removedTeamId),
+            ),
+          );
+        this.logger.warn(
+          `Bot removed from team ${removedTeamId} for org ${organizationId}; marked its channels as not installed`,
+        );
+      } else {
+        this.logger.warn(
+          `Bot removed from a team for org ${organizationId} (no team id on event; channel install state unchanged)`,
+        );
+      }
+
+      const [stillInstalled] = await this.drizzle.db
+        .select({ id: teamsChannels.id })
+        .from(teamsChannels)
+        .where(
+          and(eq(teamsChannels.tenantRecordId, tenantRecordId), eq(teamsChannels.appInstalled, true)),
+        )
+        .limit(1);
+
+      if (stillInstalled) {
+        this.logger.log(
+          `Bot removed from a team for org ${organizationId}, but other teams remain installed; skipping disconnected notification`,
+        );
+        return;
+      }
+
+      this.integrationNotifications.notifyDisconnected(installerUserId, 'teams', {
+        organizationId,
+        description:
+          'Collabute was removed from a Microsoft Teams team. If this was unintentional, reconnect it in Settings.',
+      });
+      return;
+    }
+
     const botAdded = activity.membersAdded?.some((member) => member.id === botId);
     if (!botAdded) {
       return;

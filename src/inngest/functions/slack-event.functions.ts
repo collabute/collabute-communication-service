@@ -2,6 +2,8 @@ import { eq, and, desc } from 'drizzle-orm';
 import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
 import { getDb, schema } from '../db';
+import { InboxClient } from '../../common/clients/inbox.client';
+import { IntegrationNotificationService } from '../../common/integration-notification';
 
 const {
   slackMessageThreads,
@@ -13,6 +15,16 @@ const {
 
 const taskServiceUrl = process.env.TASK_SERVICE_URL ?? 'http://localhost:3004';
 const internalKey = process.env.INTERNAL_SERVICE_KEY;
+
+// This module has no NestJS DI (plain exported Inngest functions), so
+// InboxClient/IntegrationNotificationService are instantiated directly as
+// module-level singletons, the same way `taskServiceUrl`/`internalKey` above
+// are derived straight from `process.env` rather than through a
+// NestJS-provided ConfigService.
+const inboxClient = new InboxClient({
+  get: (key: string) => process.env[key],
+} as never);
+const integrationNotifications = new IntegrationNotificationService(inboxClient);
 
 const FETCH_TIMEOUT_MS = 5000;
 
@@ -666,19 +678,22 @@ export const handleSlackTokensRevoked = inngest.createFunction(
         .select({
           id: slackWorkspaces.id,
           organizationId: slackWorkspaces.organizationId,
+          installerUserId: slackWorkspaces.installerUserId,
         })
         .from(slackWorkspaces)
         .where(eq(slackWorkspaces.teamId, teamId))
         .limit(1);
 
       if (workspace) {
-        // Note: In production, you might want to:
-        // 1. Add an 'isActive' flag to slackWorkspaces
-        // 2. Send notification to org admins
-        // 3. Queue re-auth flow
         logger.info('Workspace needs reconnection', {
           workspaceId: workspace.id,
           organizationId: workspace.organizationId,
+        });
+
+        integrationNotifications.notifyDisconnected(workspace.installerUserId, 'slack', {
+          organizationId: workspace.organizationId,
+          description:
+            'Your Slack workspace was disconnected from Collabute (Slack reported the connection was revoked). Reconnect it in Settings to keep using it.',
         });
       }
     }

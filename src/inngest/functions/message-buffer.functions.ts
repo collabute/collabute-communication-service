@@ -1,5 +1,5 @@
-import { inngest } from '../inngest.client';
 import { SlackMessageBufferService } from '../../slack/slack-message-buffer.service';
+import type { TickLogger } from '../../scheduled-jobs/tick-logger';
 
 const bufferService = new SlackMessageBufferService();
 
@@ -32,85 +32,73 @@ async function fetchMemoryContext(organizationId: string, channelId: string): Pr
   }
 }
 
-export const processMessageBuffer = inngest.createFunction(
-  {
-    id: 'slack-message-buffer-processor',
-    retries: 2,
-  },
-  { cron: '*/15 * * * *' },
-  async ({ logger }) => {
-    const groups = await bufferService.getUnprocessedBatch();
+/**
+ * Batch-evaluate buffered Slack messages. Formerly the Inngest
+ * `slack-message-buffer-processor` cron; now driven by ScheduledJobsService
+ * every 15 minutes.
+ */
+export async function runSlackMessageBufferTick(logger: TickLogger): Promise<void> {
+  const groups = await bufferService.getUnprocessedBatch();
 
-    if (groups.length === 0) {
-      logger.info('No messages to process in buffer');
-      return { processed: 0, batches: 0 };
-    }
+  if (groups.length === 0) {
+    logger.info('No messages to process in buffer');
+    return;
+  }
 
-    const batchId = groups[0].batchId;
-    const totalMessages = groups.reduce((sum, group) => sum + group.messages.length, 0);
-    logger.info(`Processing ${totalMessages} buffered messages (batch: ${batchId})`);
+  const batchId = groups[0].batchId;
+  const totalMessages = groups.reduce((sum, group) => sum + group.messages.length, 0);
+  logger.info(`Processing ${totalMessages} buffered messages (batch: ${batchId})`);
 
-    let totalProcessed = 0;
+  let totalProcessed = 0;
 
-    for (const group of groups) {
-      const { organizationId, channelId, messages } = group;
+  for (const group of groups) {
+    const { organizationId, channelId, messages } = group;
 
-      logger.info(
-        `Batch evaluating ${messages.length} messages for org=${organizationId}, channel=${channelId}`,
-      );
+    logger.info(
+      `Batch evaluating ${messages.length} messages for org=${organizationId}, channel=${channelId}`,
+    );
 
-      const memoryContext = await fetchMemoryContext(organizationId, channelId);
-      const appUrl = process.env.APP_URL ?? 'http://localhost:3003';
-      const internalKey = process.env.INTERNAL_SERVICE_KEY;
+    const memoryContext = await fetchMemoryContext(organizationId, channelId);
+    const appUrl = process.env.APP_URL ?? 'http://localhost:3003';
+    const internalKey = process.env.INTERNAL_SERVICE_KEY;
 
-      try {
-        const response = await fetch(`${appUrl}/internal/slack/evaluate-batch`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-organization-id': organizationId,
-            ...(internalKey && { 'x-internal-service-key': internalKey }),
-          },
-          body: JSON.stringify({
-            channelId,
-            memoryContext,
-            messages: messages.map((message) => ({
-              slackUserId: message.slackUserId,
-              text: message.text,
-              messageTs: message.messageTs,
-              threadTs: message.threadTs,
-            })),
-          }),
-        });
+    try {
+      const response = await fetch(`${appUrl}/internal/slack/evaluate-batch`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-organization-id': organizationId,
+          ...(internalKey && { 'x-internal-service-key': internalKey }),
+        },
+        body: JSON.stringify({
+          channelId,
+          memoryContext,
+          messages: messages.map((message) => ({
+            slackUserId: message.slackUserId,
+            text: message.text,
+            messageTs: message.messageTs,
+            threadTs: message.threadTs,
+          })),
+        }),
+      });
 
-        if (!response.ok) {
-          logger.warn(`Batch evaluation failed for channel ${channelId}: ${response.status}`);
-        } else {
-          const result = (await response.json()) as {
-            suggestionsCreated: number;
-          };
-          logger.info(
-            `Batch evaluation complete: ${result.suggestionsCreated} suggestions created`,
-          );
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        logger.error(`Batch evaluation error for channel ${channelId}: ${message}`);
+      if (!response.ok) {
+        logger.warn(`Batch evaluation failed for channel ${channelId}: ${response.status}`);
+      } else {
+        const result = (await response.json()) as {
+          suggestionsCreated: number;
+        };
+        logger.info(`Batch evaluation complete: ${result.suggestionsCreated} suggestions created`);
       }
-
-      totalProcessed += messages.length;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      logger.error(`Batch evaluation error for channel ${channelId}: ${message}`);
     }
 
-    await bufferService.markBatchProcessed(batchId);
+    totalProcessed += messages.length;
+  }
 
-    logger.info(`Batch processing complete: ${totalProcessed} messages in ${groups.length} groups`);
+  await bufferService.markBatchProcessed(batchId);
 
-    return {
-      processed: totalProcessed,
-      batches: groups.length,
-      batchId,
-    };
-  },
-);
-
-export const messageBufferFunctions = [processMessageBuffer];
+  logger.info(`Batch processing complete: ${totalProcessed} messages in ${groups.length} groups`);
+}

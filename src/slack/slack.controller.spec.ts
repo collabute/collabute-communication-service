@@ -9,6 +9,11 @@ import type { SlackReactionsService } from './slack-reactions.service';
 import type { SlackUserMatcherService } from './slack-user-matcher.service';
 import type { SlackShareService } from './slack-share.service';
 import type { RequestUser } from '../common';
+import { Reflector } from '@nestjs/core';
+import {
+  Permission,
+  PERMISSIONS_KEY,
+} from '../common/guards/permissions.guard';
 
 describe('SlackController', () => {
   let controller: SlackController;
@@ -52,6 +57,26 @@ describe('SlackController', () => {
       reactionsService,
       shareService,
     );
+  });
+
+  it('passes returnTo=web into signed state creation', () => {
+    oauthService.isConfigured.mockReturnValue(true);
+    oauthService.getInstallUrl.mockReturnValue('https://slack.com/oauth/v2/authorize');
+
+    controller.getInstallUrl(createUser('org-123'), 'web');
+
+    expect(oauthService.getInstallUrl).toHaveBeenCalledWith('org-123', {
+      userId: 'user-123',
+      returnTo: 'web',
+    });
+  });
+
+  it('requires integration:view to list channels', () => {
+    const reflector = new Reflector();
+
+    expect(
+      reflector.get(PERMISSIONS_KEY, SlackController.prototype.listChannels),
+    ).toEqual([Permission.INTEGRATION_VIEW]);
   });
 
   it('returns disconnected when the user has no organization', async () => {
