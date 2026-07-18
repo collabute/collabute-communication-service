@@ -1,5 +1,6 @@
 import { inngest } from '../inngest.client';
 import { INNGEST_EVENTS } from '../inngest.types';
+import type { TickLogger } from '../../scheduled-jobs/tick-logger';
 import { getDb, schema } from '../db';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -375,99 +376,78 @@ export const handleSlackProactiveTrigger = inngest.createFunction(
 );
 
 /**
- * Scheduled scan for owner nudge reminders.
+ * Scheduled scan for owner nudge reminders. Formerly the Inngest
+ * `slack-owner-nudge-scan` cron; now driven by ScheduledJobsService hourly.
  */
-export const runOwnerNudgeScan = inngest.createFunction(
-  { id: 'slack-owner-nudge-scan', retries: 1 },
-  { cron: '0 * * * *' },
-  async ({ logger }) => {
-    const response = await postInternalSlackEndpoint(
-      '/internal/slack/proactive/scan-owner-nudges',
-      'system',
-      {},
-    );
+export async function runOwnerNudgeScanTick(logger: TickLogger): Promise<void> {
+  const response = await postInternalSlackEndpoint(
+    '/internal/slack/proactive/scan-owner-nudges',
+    'system',
+    {},
+  );
 
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(`Owner nudge scan failed (${response.status}): ${text || 'unknown error'}`);
-    }
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(`Owner nudge scan failed (${response.status}): ${text || 'unknown error'}`);
+  }
 
-    const result = (await response.json()) as {
-      evaluated: number;
-      created: number;
-    };
-    logger.info('Owner nudge scan complete', result);
-    return result;
-  },
-);
+  const result = (await response.json()) as {
+    evaluated: number;
+    created: number;
+  };
+  logger.info('Owner nudge scan complete', result);
+}
 
 /**
- * Scheduled scan for no-response follow-ups.
+ * Scheduled scan for no-response follow-ups. Formerly the Inngest
+ * `slack-no-response-followup-scan` cron; now driven by ScheduledJobsService hourly.
  */
-export const runNoResponseFollowUpScan = inngest.createFunction(
-  { id: 'slack-no-response-followup-scan', retries: 1 },
-  { cron: '15 * * * *' },
-  async ({ logger }) => {
-    const response = await postInternalSlackEndpoint(
-      '/internal/slack/proactive/scan-no-response',
-      'system',
-      {},
-    );
+export async function runNoResponseFollowUpScanTick(logger: TickLogger): Promise<void> {
+  const response = await postInternalSlackEndpoint(
+    '/internal/slack/proactive/scan-no-response',
+    'system',
+    {},
+  );
 
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(`No-response scan failed (${response.status}): ${text || 'unknown error'}`);
-    }
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(`No-response scan failed (${response.status}): ${text || 'unknown error'}`);
+  }
 
-    const result = (await response.json()) as {
-      evaluated: number;
-      created: number;
-      replied: number;
-    };
-    logger.info('No-response follow-up scan complete', result);
-    return result;
-  },
-);
+  const result = (await response.json()) as {
+    evaluated: number;
+    created: number;
+    replied: number;
+  };
+  logger.info('No-response follow-up scan complete', result);
+}
 
 /**
- * Cleanup expired suggestions (run on schedule)
+ * Cleanup expired suggestions. Formerly the Inngest `suggestion-cleanup`
+ * cron; now driven by ScheduledJobsService hourly.
  */
-export const cleanupExpiredSuggestions = inngest.createFunction(
-  {
-    id: 'suggestion-cleanup',
-    retries: 2,
-    onFailure: async ({ error }) => {
-      await recordFailure(
-        'cron/suggestion-cleanup',
-        { timestamp: new Date().toISOString() },
-        error,
-        2,
-      );
-    },
-  },
-  { cron: '0 * * * *' }, // Run every hour
-  async ({ logger, step }) => {
-    logger.info('Running expired suggestions cleanup');
+export async function runSuggestionCleanupTick(logger: TickLogger): Promise<void> {
+  logger.info('Running expired suggestions cleanup');
 
-    // Step 1: Mark expired suggestions
-    const expiredCount = await step.run('mark-expired', async () => {
-      const db = getDb();
-      const result = await db
-        .update(slackSuggestions)
-        .set({ status: 'expired' })
-        .where(
-          sql`${slackSuggestions.status} = 'pending' AND ${slackSuggestions.expiresAt} < NOW()`,
-        )
-        .returning({ id: slackSuggestions.id });
+  try {
+    const db = getDb();
+    const result = await db
+      .update(slackSuggestions)
+      .set({ status: 'expired' })
+      .where(sql`${slackSuggestions.status} = 'pending' AND ${slackSuggestions.expiresAt} < NOW()`)
+      .returning({ id: slackSuggestions.id });
 
-      return result.length;
-    });
-
-    logger.info('Expired suggestions cleanup complete', { expiredCount });
-
-    return { processed: true, expiredCount };
-  },
-);
+    logger.info('Expired suggestions cleanup complete', { expiredCount: result.length });
+  } catch (error) {
+    await recordFailure(
+      'cron/suggestion-cleanup',
+      { timestamp: new Date().toISOString() },
+      error,
+      0,
+    );
+    throw error;
+  }
+}
 
 /**
  * Cleanup old failure records (run daily)
@@ -510,8 +490,5 @@ export const suggestionFunctions = [
   handleSuggestionSent,
   handleSuggestionSkipped,
   handleSlackProactiveTrigger,
-  runOwnerNudgeScan,
-  runNoResponseFollowUpScan,
-  cleanupExpiredSuggestions,
   cleanupOldFailures,
 ];

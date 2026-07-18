@@ -21,11 +21,12 @@
     "local:dev": "ENV_FILE=.env.development NODE_ENV=development pnpm run start:dev",
     "local:staging": "ENV_FILE=.env.staging NODE_ENV=production pnpm run start:dev",
     "local:prod": "ENV_FILE=.env.production NODE_ENV=production pnpm run start:dev",
+    "imessage:worker": "tsx src/imessage/imessage.worker.ts",
     "lint": "oxlint src test",
     "lint:fix": "oxlint --fix src test",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:cov": "jest --coverage",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --watch",
+    "test:cov": "NODE_OPTIONS=--experimental-vm-modules jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "teams:package": "tsx teams-app/build-package.ts",
     "teams:package:dev": "ENV_FILE=.env.development pnpm run teams:package",
@@ -41,6 +42,7 @@
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.1.19",
     "@nestjs/platform-express": "^11.1.19",
+    "@nestjs/schedule": "^6.1.3",
     "@nestjs/throttler": "^6.5.0",
     "@paralleldrive/cuid2": "^3.3.0",
     "@posthog/ai": "^7.16.13",
@@ -64,6 +66,7 @@
     "redis": "^5.12.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "spectrum-ts": "^9.1.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -108,6 +111,9 @@
       "json",
       "ts"
     ],
+    "moduleNameMapper": {
+      "^@paralleldrive/cuid2$": "<rootDir>/../test/mocks/cuid2.ts"
+    },
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {

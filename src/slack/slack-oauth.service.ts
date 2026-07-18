@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { eq } from 'drizzle-orm';
-import { TokenEncryptionService } from '../common';
+import { IntegrationNotificationService, TokenEncryptionService } from '../common';
 import {
   DrizzleService,
   organizations,
@@ -23,8 +23,10 @@ import { RedisService } from '../redis';
 interface SlackOAuthState {
   organizationId: string;
   userId?: string;
-  returnTo?: 'mobile';
+  returnTo?: SlackOAuthReturnTarget;
 }
+
+type SlackOAuthReturnTarget = 'mobile' | 'web';
 
 interface ParsedSlackOAuthState extends SlackOAuthState {
   nonce?: string;
@@ -40,8 +42,17 @@ interface SignedSlackOAuthState extends SlackOAuthState {
 
 interface SlackOAuthInstallOptions {
   userId?: string;
-  returnTo?: 'mobile';
+  returnTo?: SlackOAuthReturnTarget;
 }
+
+const SAFE_OAUTH_ERROR_CODES = new Set([
+  'access_denied',
+  'expired_or_invalid_state',
+  'invalid_state',
+  'missing_code',
+  'missing_params',
+  'oauth_failed',
+]);
 
 @Injectable()
 export class SlackOAuthService {
@@ -57,6 +68,7 @@ export class SlackOAuthService {
     private readonly drizzle: DrizzleService,
     private readonly tokenEncryption: TokenEncryptionService,
     private readonly redis: RedisService,
+    private readonly integrationNotifications: IntegrationNotificationService,
   ) {
     this.clientId = this.configService.get<string>('SLACK_CLIENT_ID') ?? '';
     this.clientSecret = this.configService.get<string>('SLACK_CLIENT_SECRET') ?? '';
@@ -181,7 +193,10 @@ export class SlackOAuthService {
           canReadPrivateChannels: channelAccess.canReadPrivateChannels,
           capabilitiesSyncedAt,
           botUserId: data.bot_user_id ?? '',
-          installerUserId: data.authed_user?.id,
+          // Collabute user id from the signed OAuth state, not Slack's
+          // authed_user.id — this column feeds connect/disconnect
+          // notifications routed through the gateway inbox.
+          installerUserId: parsedState.userId,
         })
         .where(eq(slackWorkspaces.teamId, data.team.id));
     } else {
@@ -194,12 +209,19 @@ export class SlackOAuthService {
         canReadPrivateChannels: channelAccess.canReadPrivateChannels,
         capabilitiesSyncedAt,
         botUserId: data.bot_user_id ?? '',
-        installerUserId: data.authed_user?.id,
+        // Collabute user id from the signed OAuth state — see comment above.
+        installerUserId: parsedState.userId,
         organizationId,
       });
     }
 
     this.logger.log(`Slack workspace ${data.team.name} connected to org ${organizationId}`);
+
+    this.integrationNotifications.notifyConnected(parsedState.userId, 'slack', {
+      organizationId,
+      description: `Your Slack workspace "${data.team.name}" is now connected to Collabute.`,
+    });
+
     return parsedState;
   }
 
@@ -218,6 +240,14 @@ export class SlackOAuthService {
         params.set('error', error);
       }
       return `collabute-mobile://integrations/oauth-complete?${params.toString()}`;
+    }
+
+    if (returnTo === 'web') {
+      const params = new URLSearchParams({ provider: 'slack', status });
+      if (status === 'error') {
+        params.set('error', this.safeOAuthErrorCode(error));
+      }
+      return `${this.frontendUrl}/app/integrations?${params.toString()}`;
     }
 
     if (status === 'success') {
@@ -240,7 +270,7 @@ export class SlackOAuthService {
 
   async disconnect(organizationId: string): Promise<void> {
     const [workspace] = await this.drizzle.db
-      .select()
+      .select({ id: slackWorkspaces.id, installerUserId: slackWorkspaces.installerUserId })
       .from(slackWorkspaces)
       .where(eq(slackWorkspaces.organizationId, organizationId))
       .limit(1);
@@ -269,6 +299,12 @@ export class SlackOAuthService {
     await this.drizzle.db.delete(slackChannels).where(eq(slackChannels.workspaceId, workspace.id));
 
     await this.drizzle.db.delete(slackWorkspaces).where(eq(slackWorkspaces.id, workspace.id));
+
+    this.integrationNotifications.notifyDisconnected(workspace.installerUserId, 'slack', {
+      organizationId,
+      description:
+        'Your Slack workspace was disconnected from Collabute. Reconnect it in Settings to keep using it.',
+    });
 
     this.logger.log(`Slack workspace disconnected from org ${organizationId}`);
   }
@@ -340,15 +376,8 @@ export class SlackOAuthService {
     }
   }
 
-  private peekReturnTo(stateParam: string): 'mobile' | undefined {
-    try {
-      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as {
-        returnTo?: unknown;
-      };
-      return decoded.returnTo === 'mobile' ? 'mobile' : undefined;
-    } catch {
-      return this.tryParseState(stateParam)?.returnTo;
-    }
+  private peekReturnTo(stateParam: string): SlackOAuthReturnTarget | undefined {
+    return this.tryParseState(stateParam)?.returnTo;
   }
 
   private tryParseSignedState(stateParam: string): ParsedSlackOAuthState | null {
@@ -373,7 +402,12 @@ export class SlackOAuthService {
         provider: decoded.provider,
         organizationId: decoded.organizationId,
         userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
-        returnTo: decoded.returnTo === 'mobile' ? ('mobile' as const) : undefined,
+        returnTo:
+          decoded.returnTo === 'mobile'
+            ? ('mobile' as const)
+            : decoded.returnTo === 'web'
+              ? ('web' as const)
+              : undefined,
         exp: decoded.exp,
         nonce: decoded.nonce,
       };
@@ -385,7 +419,7 @@ export class SlackOAuthService {
       return {
         organizationId: decoded.organizationId,
         userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
-        returnTo: decoded.returnTo === 'mobile' ? 'mobile' : undefined,
+        returnTo: payload.returnTo,
         nonce: decoded.nonce,
         exp: decoded.exp,
       };
@@ -434,6 +468,17 @@ export class SlackOAuthService {
       throw new BadRequestException('Slack OAuth state signing is not configured');
     }
     return createHmac('sha256', this.stateSecret).update(JSON.stringify(payload)).digest('hex');
+  }
+
+  private get frontendUrl(): string {
+    return (this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    );
+  }
+
+  private safeOAuthErrorCode(error?: string): string {
+    return error && SAFE_OAUTH_ERROR_CODES.has(error) ? error : 'oauth_failed';
   }
 
   private async consumeStateNonce(state: ParsedSlackOAuthState): Promise<void> {

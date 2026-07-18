@@ -12,13 +12,16 @@ import {
   teamsSuggestions,
   teamsTenants,
 } from '../database';
+import { IntegrationNotificationService } from '../common';
 import { RedisService } from '../redis';
 
 interface TeamsOAuthState {
   organizationId: string;
   userId?: string;
-  returnTo?: 'mobile';
+  returnTo?: TeamsOAuthReturnTarget;
 }
+
+type TeamsOAuthReturnTarget = 'mobile' | 'web';
 
 interface ParsedTeamsOAuthState extends TeamsOAuthState {
   exp: number;
@@ -34,8 +37,17 @@ interface SignedTeamsOAuthState extends TeamsOAuthState {
 
 interface TeamsOAuthInstallOptions {
   userId?: string;
-  returnTo?: 'mobile';
+  returnTo?: TeamsOAuthReturnTarget;
 }
+
+const SAFE_OAUTH_ERROR_CODES = new Set([
+  'access_denied',
+  'consent_denied',
+  'expired_or_invalid_state',
+  'invalid_state',
+  'missing_params',
+  'oauth_failed',
+]);
 
 /**
  * Microsoft Teams org-level connect flow.
@@ -57,6 +69,7 @@ export class TeamsOAuthService {
     private readonly configService: ConfigService,
     private readonly drizzle: DrizzleService,
     private readonly redis: RedisService,
+    private readonly integrationNotifications: IntegrationNotificationService,
   ) {
     this.appId = this.configService.get<string>('TEAMS_APP_ID') ?? '';
     this.redirectUri = this.configService.get<string>('TEAMS_REDIRECT_URI') ?? '';
@@ -117,6 +130,12 @@ export class TeamsOAuthService {
     }
 
     this.logger.log(`Teams tenant ${tenantId} connected to org ${organizationId}`);
+
+    this.integrationNotifications.notifyConnected(userId, 'teams', {
+      organizationId,
+      description: `Your Microsoft Teams tenant${tenantName ? ` "${tenantName}"` : ''} is now connected to Collabute.`,
+    });
+
     return parsedState;
   }
 
@@ -132,6 +151,14 @@ export class TeamsOAuthService {
         params.set('error', error);
       }
       return `collabute-mobile://integrations/oauth-complete?${params.toString()}`;
+    }
+
+    if (returnTo === 'web') {
+      const params = new URLSearchParams({ provider: 'teams', status });
+      if (status === 'error') {
+        params.set('error', this.safeOAuthErrorCode(error));
+      }
+      return `${this.frontendUrl}/app/integrations?${params.toString()}`;
     }
 
     if (status === 'success') {
@@ -154,7 +181,7 @@ export class TeamsOAuthService {
 
   async disconnect(organizationId: string): Promise<void> {
     const [tenant] = await this.drizzle.db
-      .select()
+      .select({ id: teamsTenants.id, installerUserId: teamsTenants.installerUserId })
       .from(teamsTenants)
       .where(eq(teamsTenants.organizationId, organizationId))
       .limit(1);
@@ -188,6 +215,12 @@ export class TeamsOAuthService {
       .where(eq(teamsChannels.tenantRecordId, tenant.id));
 
     await this.drizzle.db.delete(teamsTenants).where(eq(teamsTenants.id, tenant.id));
+
+    this.integrationNotifications.notifyDisconnected(tenant.installerUserId, 'teams', {
+      organizationId,
+      description:
+        'Your Microsoft Teams tenant was disconnected from Collabute. Reconnect it in Settings to keep using it.',
+    });
 
     this.logger.log(`Teams tenant disconnected from org ${organizationId}`);
   }
@@ -291,7 +324,12 @@ export class TeamsOAuthService {
       provider: decoded.provider,
       organizationId: decoded.organizationId,
       userId: typeof decoded.userId === 'string' ? decoded.userId : undefined,
-      returnTo: decoded.returnTo === 'mobile' ? ('mobile' as const) : undefined,
+      returnTo:
+        decoded.returnTo === 'mobile'
+          ? ('mobile' as const)
+          : decoded.returnTo === 'web'
+            ? ('web' as const)
+            : undefined,
       exp: decoded.exp,
       nonce: decoded.nonce,
     };
@@ -334,15 +372,23 @@ export class TeamsOAuthService {
     this.consumedStateNonces.set(state.nonce, state.exp);
   }
 
-  private peekReturnTo(stateParam: string): 'mobile' | undefined {
+  private peekReturnTo(stateParam: string): TeamsOAuthReturnTarget | undefined {
     try {
-      const decoded = JSON.parse(Buffer.from(stateParam, 'base64url').toString('utf8')) as {
-        returnTo?: unknown;
-      };
-      return decoded.returnTo === 'mobile' ? 'mobile' : undefined;
+      return this.parseState(stateParam).returnTo;
     } catch {
       return undefined;
     }
+  }
+
+  private get frontendUrl(): string {
+    return (this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000').replace(
+      /\/+$/,
+      '',
+    );
+  }
+
+  private safeOAuthErrorCode(error?: string): string {
+    return error && SAFE_OAUTH_ERROR_CODES.has(error) ? error : 'oauth_failed';
   }
 
   private signPayload(payload: Omit<SignedTeamsOAuthState, 'signature'>): string {

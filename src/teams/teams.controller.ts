@@ -289,13 +289,13 @@ export class TeamsController {
     return this.shareService.shareMeeting(user.organizationId, user.id, validated);
   }
 
-  private parseReturnTo(returnTo?: string): 'mobile' | undefined {
+  private parseReturnTo(returnTo?: string): 'mobile' | 'web' | undefined {
     if (!returnTo) {
       return undefined;
     }
-    if (returnTo !== 'mobile') {
+    if (returnTo !== 'mobile' && returnTo !== 'web') {
       throw new BadRequestException('Unsupported Teams OAuth return target');
     }
-    return 'mobile';
+    return returnTo;
   }
 }

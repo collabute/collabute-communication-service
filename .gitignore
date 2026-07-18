@@ -3,6 +3,9 @@ node_modules/
 .pnp
 .pnp.js
 
+# Local git worktrees (superpowers subagent-driven-development isolation)
+.worktrees/
+
 # Build
 dist/
 build/

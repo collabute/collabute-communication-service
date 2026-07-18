@@ -6,7 +6,8 @@ import { InternalServiceClient, type InternalCallContext } from './internal-serv
  * Stream events from Meeting Service agent-stream endpoint
  */
 export interface AgentStreamEvent {
-  type: 'chunk' | 'tool_call' | 'tool_result' | 'done' | 'error';
+  type: 'chunk' | 'tool_call' | 'tool_result' | 'conversation_id' | 'done' | 'error';
+  conversationId?: string;
   content?: string;
   error?: string;
   toolCall?: {
@@ -18,6 +19,13 @@ export interface AgentStreamEvent {
     id: string;
     result: unknown;
   };
+}
+
+export interface AgentStreamChannelContext {
+  provider?: string;
+  source?: 'agent' | 'imessage' | 'slack' | 'teams';
+  tone?: string;
+  [key: string]: unknown;
 }
 
 export interface CalendarEvent {
@@ -71,14 +79,12 @@ export interface EmailResult {
 export class MeetingServiceClient {
   private readonly logger = new Logger(MeetingServiceClient.name);
   private readonly baseUrl: string;
-  private readonly serviceKey: string | undefined;
 
   constructor(
     private readonly client: InternalServiceClient,
     private readonly configService: ConfigService,
   ) {
     this.baseUrl = this.configService.get<string>('MEETING_SERVICE_URL') ?? 'http://localhost:3001';
-    this.serviceKey = this.configService.get<string>('INTERNAL_SERVICE_KEY');
   }
 
   /** Stream read timeout in milliseconds */
@@ -93,6 +99,7 @@ export class MeetingServiceClient {
     message: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     conversationId?: string,
+    channelContext?: AgentStreamChannelContext,
   ): AsyncGenerator<AgentStreamEvent> {
     const url = `${this.baseUrl}/chat/agent-stream`;
 
@@ -116,18 +123,15 @@ export class MeetingServiceClient {
       const response = await fetch(url, {
         method: 'POST',
         signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
+        headers: this.client.buildHeaders(ctx, {
           Accept: 'text/event-stream',
-          'x-user-id': ctx.userId,
-          'x-organization-id': ctx.organizationId,
-          ...(ctx.userEmail && { 'x-user-email': ctx.userEmail }),
-          ...(this.serviceKey && { 'x-internal-service-key': this.serviceKey }),
-        },
+        }),
         body: JSON.stringify({
           message,
           history,
           conversationId,
+          source: channelContext?.source,
+          channelContext,
         }),
       });
 

@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHmac } from 'node:crypto';
 
 export interface InternalCallContext {
   userId: string;
   organizationId: string;
   userEmail?: string;
+  userRole?: string;
+  userPermissions?: string[];
 }
 
 export interface InternalCallOptions {
@@ -12,6 +15,9 @@ export interface InternalCallOptions {
   body?: unknown;
   query?: Record<string, string | undefined>;
 }
+
+const INTERNAL_CONTEXT_HEADER = 'x-collabute-internal-context';
+const INTERNAL_CONTEXT_TTL_MS = 60_000;
 
 /**
  * Base HTTP client for service-to-service communication.
@@ -43,19 +49,7 @@ export class InternalServiceClient {
       });
     }
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-user-id': context.userId,
-      'x-organization-id': context.organizationId,
-    };
-
-    if (context.userEmail) {
-      headers['x-user-email'] = context.userEmail;
-    }
-
-    if (this.serviceKey) {
-      headers['x-internal-service-key'] = this.serviceKey;
-    }
+    const headers = this.buildHeaders(context);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
@@ -90,5 +84,48 @@ export class InternalServiceClient {
       this.logger.error(`Internal call error: ${path}`, error);
       throw error;
     }
+  }
+
+  buildHeaders(
+    context: InternalCallContext,
+    extraHeaders: Record<string, string> = {},
+  ): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-organization-id': context.organizationId,
+      'x-user-id': context.userId,
+      ...extraHeaders,
+    };
+
+    if (context.userEmail) {
+      headers['x-user-email'] = context.userEmail;
+    }
+
+    if (this.serviceKey) {
+      headers['x-internal-service-key'] = this.serviceKey;
+      headers[INTERNAL_CONTEXT_HEADER] = this.signInternalContext(context);
+    }
+
+    return headers;
+  }
+
+  private signInternalContext(context: InternalCallContext): string {
+    const now = Date.now();
+    const encodedPayload = Buffer.from(
+      JSON.stringify({
+        exp: now + INTERNAL_CONTEXT_TTL_MS,
+        iat: now,
+        organizationId: context.organizationId,
+        userEmail: context.userEmail,
+        userId: context.userId,
+        userPermissions: context.userPermissions?.join(','),
+        userRole: context.userRole,
+      }),
+      'utf8',
+    ).toString('base64url');
+    const signature = createHmac('sha256', this.serviceKey)
+      .update(encodedPayload)
+      .digest('base64url');
+    return `${encodedPayload}.${signature}`;
   }
 }
