@@ -2,7 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
-import { AiService, PosthogAnalyticsService } from '../../ai';
+import {
+  AiService,
+  OPENROUTER_CHAT_MODEL,
+  PosthogAnalyticsService,
+} from '../../ai';
 import {
   COMMUNICATION_ANALYTICS_EVENTS,
   trackCommunicationEvent,
@@ -16,8 +20,6 @@ import type {
   SuggestionRule,
   Recipient,
 } from './suggestion.types';
-
-const DEFAULT_MODEL = 'openai/gpt-5.4-mini';
 
 // Zod schema for AI refinement response
 const AIRefinementResponseSchema = z.object({
@@ -48,8 +50,8 @@ Set shouldSuggest to false if the content isn't worth sharing (too trivial, no a
  * Refines suggestion messages using AI when available, falling back
  * to template-based message generation when no LLM is configured.
  *
- * Uses Vercel AI SDK with gateway pattern (same as meeting-service).
- * Configure via AI_GATEWAY_API_KEY environment variable.
+ * Uses Vercel AI SDK through OpenRouter.
+ * Configure via OPENROUTER_API_KEY environment variable.
  */
 @Injectable()
 export class SuggestionAIService {
@@ -57,12 +59,12 @@ export class SuggestionAIService {
   private readonly model: string;
 
   constructor(
-    private readonly configService: ConfigService,
+    _configService: ConfigService,
     private readonly aiService: AiService,
     private readonly analytics: PosthogAnalyticsService,
     private readonly gatewayMemory: GatewayMemoryClient,
   ) {
-    this.model = this.configService.get<string>('AI_MODEL', DEFAULT_MODEL);
+    this.model = OPENROUTER_CHAT_MODEL;
 
     if (this.aiService.isAvailable()) {
       this.logger.log(`AI refinement enabled with model: ${this.model}`);
@@ -97,8 +99,8 @@ export class SuggestionAIService {
     context: TriggerContext,
     recipients: Recipient[],
   ): Promise<AIRefinementOutput> {
-    if (!this.aiService.getGateway()) {
-      this.logger.warn('AI gateway not available, falling back to template');
+    if (!this.aiService.getProvider()) {
+      this.logger.warn('OpenRouter not available, falling back to template');
       return this.refineWithTemplate(rule, context, recipients);
     }
 
