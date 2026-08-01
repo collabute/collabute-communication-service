@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { safeRequestPath } from '../utils/safe-request-path';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -16,6 +17,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+    const path = safeRequestPath(request.url);
 
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
@@ -24,17 +26,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       exception instanceof HttpException ? exception.message : 'Internal server error';
 
     if (status >= 500) {
-      this.logger.error(
-        `${request.method} ${request.url} - ${status}`,
-        exception instanceof Error ? exception.stack : undefined,
-      );
+      this.logger.error(`${request.method} ${path} - ${status}`);
     }
 
     response.status(status).json({
       statusCode: status,
       message,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path,
     });
   }
 }
