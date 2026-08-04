@@ -453,8 +453,8 @@ INNGEST_EVENT_KEY=         # Event API key
 INNGEST_SIGNING_KEY=       # Webhook signing key
 
 # AI (Optional - falls back to templates if not configured)
-AI_GATEWAY_API_KEY=        # API key for AI gateway (e.g., OpenRouter, OpenAI-compatible)
-AI_MODEL=                  # Model identifier (default: openai/gpt-4o-mini)
+OPENROUTER_API_KEY=        # OpenRouter API key
+# Text generation is pinned to openai/gpt-5.6-terra
 ```
 
 ---
@@ -903,14 +903,14 @@ Suggestions work automatically once Slack is connected. No additional configurat
 
 ### AI Refinement
 
-The suggestion system uses AI to craft contextual, personalized messages. It follows the same AI gateway pattern as the meeting service.
+The suggestion system uses AI to craft contextual, personalized messages. It uses the same OpenRouter provider as the meeting service.
 
 #### Environment Variables
 
 ```bash
 # AI Configuration (optional - falls back to templates if not set)
-AI_GATEWAY_API_KEY=        # API key for AI gateway (e.g., OpenRouter, OpenAI-compatible)
-AI_MODEL=                  # Model identifier (default: openai/gpt-4o-mini)
+OPENROUTER_API_KEY=        # OpenRouter API key
+# Text generation is pinned to openai/gpt-5.6-terra
 ```
 
 When AI is unavailable, the system automatically falls back to template-based message generation.
@@ -1237,7 +1237,7 @@ Add to Bot Token Scopes:
 The agent uses a two-tier approach:
 
 1. **Fast Path**: Pattern matching for common intents (greetings, simple commands)
-2. **AI Path**: LLM classification for complex queries (requires AI_GATEWAY_API_KEY)
+2. **AI Path**: LLM classification for complex queries (requires `OPENROUTER_API_KEY`)
 3. **Fallback**: Template responses when AI unavailable
 
 ```typescript
