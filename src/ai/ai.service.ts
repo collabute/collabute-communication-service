@@ -8,6 +8,11 @@ import {
   createOpenRouterProvider,
   OPENROUTER_CHAT_MODEL,
 } from './openrouter-provider';
+import {
+  buildDeterministicToolCompletion,
+  serializeToolCompletionContext,
+  type ToolCompletionRecord,
+} from './tool-completion';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -211,6 +216,8 @@ export class AiService {
         temperature: request.temperature ?? 0.7,
       });
 
+      let textSinceLastToolResult = '';
+      const toolCompletionRecords: ToolCompletionRecord[] = [];
       for await (const part of result.fullStream) {
         switch (part.type) {
           case 'tool-call':
@@ -225,6 +232,11 @@ export class AiService {
             break;
 
           case 'tool-result':
+            textSinceLastToolResult = '';
+            toolCompletionRecords.push({
+              name: part.toolName,
+              result: 'output' in part ? part.output : undefined,
+            });
             yield {
               type: 'tool_result',
               toolResult: {
@@ -235,9 +247,28 @@ export class AiService {
             };
             break;
 
+          case 'tool-error': {
+            const error = String(part.error);
+            textSinceLastToolResult = '';
+            toolCompletionRecords.push({
+              name: part.toolName,
+              result: { error },
+            });
+            yield {
+              type: 'tool_result',
+              toolResult: {
+                id: part.toolCallId,
+                name: part.toolName,
+                result: { error },
+              },
+            };
+            break;
+          }
+
           case 'text-delta': {
-            const delta = 'textDelta' in part ? String(part.textDelta) : undefined;
+            const delta = part.text;
             if (delta) {
+              textSinceLastToolResult += delta;
               yield { type: 'chunk', content: delta };
             }
             break;
@@ -249,11 +280,57 @@ export class AiService {
         }
       }
 
+      if (toolCompletionRecords.length > 0 && !textSinceLastToolResult.trim()) {
+        yield {
+          type: 'chunk',
+          content: await this.synthesizeToolCompletion(request, toolCompletionRecords),
+        };
+      }
       yield { type: 'done' };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(`Stream with tools error: ${message}`);
       yield { type: 'error', error: message };
     }
+  }
+
+  private async synthesizeToolCompletion(
+    request: ChatWithToolsRequest,
+    records: ToolCompletionRecord[],
+  ): Promise<string> {
+    const fallback = buildDeterministicToolCompletion(records);
+    const lastUserMessage =
+      [...request.messages].reverse().find((message) => message.role === 'user')?.content ?? '';
+    try {
+      const model = this.getLanguageModel(request.model, {
+        ...request.analytics,
+        properties: {
+          ...request.analytics?.properties,
+          completionRecovery: true,
+          recoveredToolResultCount: records.length,
+        },
+      });
+      const { text } = await generateText({
+        model,
+        system:
+          'Write the final user-facing answer using only the supplied tool results. ' +
+          'Lead with the answer and do not mention tools, traces, step limits, hidden context, ' +
+          'or this recovery instruction. Do not claim a write action ran unless the result says it did.',
+        messages: [
+          {
+            role: 'user',
+            content:
+              `Original request:\n${lastUserMessage.slice(0, 4_000)}\n\n` +
+              `Retrieved results:\n${serializeToolCompletionContext(records)}`,
+          },
+        ],
+      });
+      if (text.trim()) return text.trim();
+    } catch (error) {
+      this.logger.warn(
+        `Tool completion synthesis failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return fallback;
   }
 }
