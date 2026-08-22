@@ -175,6 +175,7 @@ export class SuggestionAIService {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
+        allowSystemInMessages: true,
         output: Output.object({ schema: AIRefinementResponseSchema }),
         temperature: 0.5,
         providerOptions: mergeBedrockGatewayProviderOptions(),

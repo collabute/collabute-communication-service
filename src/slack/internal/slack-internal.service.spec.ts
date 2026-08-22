@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SlackInternalService } from './slack-internal.service';
 import { SlackApiService } from '../slack-api.service';
+import { DrizzleService } from '../../database';
 import type { SlackUser, SlackChannel, SlackChannelInfo, SlackMessage } from '../slack.types';
 
 describe('SlackInternalService', () => {
@@ -58,7 +59,11 @@ describe('SlackInternalService', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SlackInternalService, { provide: SlackApiService, useValue: mockSlackApi }],
+      providers: [
+        SlackInternalService,
+        { provide: SlackApiService, useValue: mockSlackApi },
+        { provide: DrizzleService, useValue: { db: {} } },
+      ],
     }).compile();
 
     service = module.get<SlackInternalService>(SlackInternalService);

@@ -209,7 +209,10 @@ describe('SlackApiService', () => {
       .mockResolvedValue(undefined);
     const conversationsList = jest
       .fn()
-      .mockResolvedValueOnce({ ok: true, channels: [] })
+      .mockResolvedValueOnce({
+        ok: true,
+        channels: [{ id: 'G123', name: 'private-team', is_private: true, is_member: true }],
+      })
       .mockResolvedValueOnce({
         ok: true,
         channels: [{ id: 'C123', name: 'general', is_private: false, is_member: true }],

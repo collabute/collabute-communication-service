@@ -5,7 +5,7 @@ import { AiService, type StreamEvent } from './ai.service';
 jest.mock('ai', () => ({
   generateText: jest.fn(),
   streamText: jest.fn(),
-  stepCountIs: jest.fn(() => ({ type: 'step-count' })),
+  isStepCount: jest.fn(() => ({ type: 'step-count' })),
 }));
 jest.mock('@ai-sdk/gateway', () => ({
   createGateway: jest.fn(() => ({
@@ -41,7 +41,7 @@ describe('AiService streaming contract', () => {
 
   it('forwards AI SDK v6 text deltas', async () => {
     mockedStreamText.mockReturnValue({
-      fullStream: streamParts([{ type: 'text-delta', id: 'text-1', text: 'Hello' }]),
+      stream: streamParts([{ type: 'text-delta', id: 'text-1', text: 'Hello' }]),
     } as never);
     const events: StreamEvent[] = [];
     for await (const event of createService().streamWithTools({
@@ -56,7 +56,7 @@ describe('AiService streaming contract', () => {
 
   it('synthesizes a final answer after a tool-only completion', async () => {
     mockedStreamText.mockReturnValue({
-      fullStream: streamParts([
+      stream: streamParts([
         {
           type: 'tool-result',
           toolCallId: 'tool-1',
