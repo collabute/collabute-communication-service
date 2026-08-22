@@ -34,10 +34,15 @@ describe('SlackProactiveService createBlockerTicketSuggestion', () => {
     ]);
     const values = jest.fn().mockReturnValue({ returning });
     const insert = jest.fn().mockReturnValue({ values });
+    const limit = jest.fn().mockResolvedValue([]);
+    const where = jest.fn().mockReturnValue({ limit });
+    const from = jest.fn().mockReturnValue({ where });
+    const select = jest.fn().mockReturnValue({ from });
 
     const drizzle = {
       db: {
         insert,
+        select,
       },
     };
     const slackApi = {

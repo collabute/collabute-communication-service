@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { generateText, streamText, stepCountIs } from 'ai';
+import { generateText, streamText, isStepCount } from 'ai';
 import { createGateway } from '@ai-sdk/gateway';
 import { withTracing } from '@posthog/ai';
 import { PostHog } from 'posthog-node';
@@ -167,6 +167,8 @@ export class AiService {
     const { text } = await generateText({
       model,
       messages: request.messages,
+      // Callers embed their system prompt as the first message rather than passing `instructions`.
+      allowSystemInMessages: true,
       temperature: request.temperature ?? 0.7,
       providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
         typeof generateText
@@ -216,8 +218,9 @@ export class AiService {
       const result = streamText({
         model,
         messages: request.messages,
+        allowSystemInMessages: true,
         tools: aiTools,
-        stopWhen: stepCountIs(request.maxSteps ?? 5),
+        stopWhen: isStepCount(request.maxSteps ?? 5),
         temperature: request.temperature ?? 0.7,
         providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
         typeof generateText
@@ -226,7 +229,7 @@ export class AiService {
 
       let textSinceLastToolResult = '';
       const toolCompletionRecords: ToolCompletionRecord[] = [];
-      for await (const part of result.fullStream) {
+      for await (const part of result.stream) {
         switch (part.type) {
           case 'tool-call':
             yield {
@@ -320,7 +323,7 @@ export class AiService {
       });
       const { text } = await generateText({
         model,
-        system:
+        instructions:
           'Write the final user-facing answer using only the supplied tool results. ' +
           'Lead with the answer and do not mention tools, traces, step limits, hidden context, ' +
           'or this recovery instruction. Do not claim a write action ran unless the result says it did.',
