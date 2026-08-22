@@ -9,9 +9,8 @@ export {
   type StreamEvent,
 } from './ai.service';
 export {
-  createOpenRouterProvider,
-  OPENROUTER_BASE_URL,
-  OPENROUTER_CHAT_MODEL,
-} from './openrouter-provider';
+  AI_GATEWAY_CHAT_MODEL,
+  mergeBedrockGatewayProviderOptions,
+} from './ai-gateway-provider';
 export { PosthogAnalyticsService } from './posthog-analytics.service';
 export { PosthogFeatureFlagService } from './posthog-feature-flag.service';

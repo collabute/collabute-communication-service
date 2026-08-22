@@ -147,8 +147,8 @@ export class TeamsOAuthService {
     const returnTo = stateParam ? this.peekReturnTo(stateParam) : undefined;
     if (returnTo === 'mobile') {
       const params = new URLSearchParams({ provider: 'teams', status });
-      if (error) {
-        params.set('error', error);
+      if (status === 'error') {
+        params.set('error', this.safeOAuthErrorCode(error));
       }
       return `collabute-mobile://integrations/oauth-complete?${params.toString()}`;
     }

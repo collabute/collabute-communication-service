@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, lt } from 'drizzle-orm';
-import { AiService, OPENROUTER_CHAT_MODEL } from '../../ai';
+import { AiService, AI_GATEWAY_CHAT_MODEL } from '../../ai';
 import { DrizzleService, teamsProactiveFollowups, teamsSuggestions } from '../../database';
 import { TeamsApiService } from '../teams-api.service';
 import { escapeTeamsText } from '../teams-markdown.util';
@@ -11,7 +11,7 @@ import type {
 } from '../teams.types';
 
 const SUGGESTION_TTL_HOURS = 48;
-const EVALUATION_MODEL = OPENROUTER_CHAT_MODEL;
+const EVALUATION_MODEL = AI_GATEWAY_CHAT_MODEL;
 
 interface BatchMessage {
   aadUserId: string;

@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateText, streamText, stepCountIs } from 'ai';
+import { createGateway } from '@ai-sdk/gateway';
 import { withTracing } from '@posthog/ai';
 import { PostHog } from 'posthog-node';
 import { z } from 'zod';
 import {
-  createOpenRouterProvider,
-  OPENROUTER_CHAT_MODEL,
-} from './openrouter-provider';
+  AI_GATEWAY_CHAT_MODEL,
+  mergeBedrockGatewayProviderOptions,
+} from './ai-gateway-provider';
 import {
   buildDeterministicToolCompletion,
   serializeToolCompletionContext,
@@ -62,28 +63,26 @@ export interface StreamEvent {
 }
 
 /**
- * AI Service using Vercel AI SDK
- *
- * Uses OpenRouter through the OpenAI-compatible AI SDK provider.
- * Configure via OPENROUTER_API_KEY environment variable.
+ * AI Service using Vercel AI Gateway (Bedrock-backed Luna).
+ * Configure via AI_GATEWAY_API_KEY environment variable.
  */
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
-  private readonly provider: ReturnType<typeof createOpenRouterProvider> | null;
+  private readonly gateway: ReturnType<typeof createGateway> | null;
   private readonly posthogClient: PostHog | null;
 
   constructor(private readonly configService: ConfigService) {
-    const apiKey = this.configService.get<string>('OPENROUTER_API_KEY', '');
+    const apiKey = this.configService.get<string>('AI_GATEWAY_API_KEY', '');
     const posthogApiKey = this.configService.get<string>('POSTHOG_PROJECT_API_KEY', '');
     const posthogHost = this.configService.get<string>('POSTHOG_HOST', 'https://us.i.posthog.com');
 
     if (!apiKey) {
-      this.logger.warn('OPENROUTER_API_KEY not configured - AI features disabled');
-      this.provider = null;
+      this.logger.warn('AI_GATEWAY_API_KEY not configured - AI features disabled');
+      this.gateway = null;
     } else {
-      this.provider = createOpenRouterProvider(apiKey);
-      this.logger.log(`OpenRouter configured with ${OPENROUTER_CHAT_MODEL}`);
+      this.gateway = createGateway({ apiKey });
+      this.logger.log(`AI Gateway configured with ${AI_GATEWAY_CHAT_MODEL} via Bedrock`);
     }
 
     this.posthogClient = posthogApiKey ? new PostHog(posthogApiKey, { host: posthogHost }) : null;
@@ -104,24 +103,27 @@ export class AiService {
   getLanguageModel(
     modelId: string,
     analytics?: LlmAnalyticsContext,
-  ): ReturnType<ReturnType<typeof createOpenRouterProvider>['chat']> {
-    if (!this.provider) {
-      throw new Error('OpenRouter not configured');
+  ): Parameters<typeof generateText>[0]['model'] {
+    if (!this.gateway) {
+      throw new Error('AI Gateway not configured');
     }
-    if (modelId !== OPENROUTER_CHAT_MODEL) {
+    if (modelId !== AI_GATEWAY_CHAT_MODEL) {
       this.logger.warn(
-        `Ignoring non-compliant model "${modelId}"; using ${OPENROUTER_CHAT_MODEL}`,
+        `Ignoring non-compliant model "${modelId}"; using ${AI_GATEWAY_CHAT_MODEL} via Bedrock`,
       );
     }
-    return this.withPosthogTracing(this.provider.chat(OPENROUTER_CHAT_MODEL), analytics);
+    return this.withPosthogTracing(
+      this.gateway.languageModel(AI_GATEWAY_CHAT_MODEL),
+      analytics,
+    ) as unknown as Parameters<typeof generateText>[0]['model'];
   }
 
   isAvailable(): boolean {
-    return this.provider !== null;
+    return this.gateway !== null;
   }
 
-  getProvider(): ReturnType<typeof createOpenRouterProvider> | null {
-    return this.provider;
+  getGateway(): ReturnType<typeof createGateway> | null {
+    return this.gateway;
   }
 
   private extractUserEmail(analytics?: LlmAnalyticsContext): string | undefined {
@@ -151,14 +153,14 @@ export class AiService {
 
   /**
    * Generate text completion
-   * The requested model is centrally pinned to openai/gpt-5.6-terra.
+   * The requested model is centrally pinned to openai/gpt-5.6-luna.
    */
   async generateText(request: ChatRequest): Promise<string> {
-    if (!this.provider) {
-      throw new Error('OpenRouter not configured');
+    if (!this.gateway) {
+      throw new Error('AI Gateway not configured');
     }
 
-    this.logger.debug(`Generating text: model=${OPENROUTER_CHAT_MODEL}`);
+    this.logger.debug(`Generating text: model=${AI_GATEWAY_CHAT_MODEL}`);
 
     const model = this.getLanguageModel(request.model, request.analytics);
 
@@ -166,6 +168,9 @@ export class AiService {
       model,
       messages: request.messages,
       temperature: request.temperature ?? 0.7,
+      providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
+        typeof generateText
+      >[0]['providerOptions'],
     });
 
     return text;
@@ -173,16 +178,16 @@ export class AiService {
 
   /**
    * Stream chat with tool support - AI decides when to use tools
-   * The requested model is centrally pinned to openai/gpt-5.6-terra.
+   * The requested model is centrally pinned to openai/gpt-5.6-luna.
    */
   async *streamWithTools(request: ChatWithToolsRequest): AsyncGenerator<StreamEvent> {
-    if (!this.provider) {
-      yield { type: 'error', error: 'OpenRouter not configured' };
+    if (!this.gateway) {
+      yield { type: 'error', error: 'AI Gateway not configured' };
       return;
     }
 
     this.logger.debug(
-      `Streaming with tools: model=${OPENROUTER_CHAT_MODEL}, tools=${Object.keys(request.tools).join(', ')}`,
+      `Streaming with tools: model=${AI_GATEWAY_CHAT_MODEL}, tools=${Object.keys(request.tools).join(', ')}`,
     );
 
     const model = this.getLanguageModel(request.model, request.analytics);
@@ -214,6 +219,9 @@ export class AiService {
         tools: aiTools,
         stopWhen: stepCountIs(request.maxSteps ?? 5),
         temperature: request.temperature ?? 0.7,
+        providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
+        typeof generateText
+      >[0]['providerOptions'],
       });
 
       let textSinceLastToolResult = '';
@@ -324,6 +332,9 @@ export class AiService {
               `Retrieved results:\n${serializeToolCompletionContext(records)}`,
           },
         ],
+        providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
+        typeof generateText
+      >[0]['providerOptions'],
       });
       if (text.trim()) return text.trim();
     } catch (error) {

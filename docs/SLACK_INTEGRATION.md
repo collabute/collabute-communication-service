@@ -453,8 +453,8 @@ INNGEST_EVENT_KEY=         # Event API key
 INNGEST_SIGNING_KEY=       # Webhook signing key
 
 # AI (Optional - falls back to templates if not configured)
-OPENROUTER_API_KEY=        # OpenRouter API key
-# Text generation is pinned to openai/gpt-5.6-terra
+AI_GATEWAY_API_KEY=        # Vercel AI Gateway API key
+# Text generation is pinned to openai/gpt-5.6-luna
 ```
 
 ---
@@ -909,8 +909,8 @@ The suggestion system uses AI to craft contextual, personalized messages. It use
 
 ```bash
 # AI Configuration (optional - falls back to templates if not set)
-OPENROUTER_API_KEY=        # OpenRouter API key
-# Text generation is pinned to openai/gpt-5.6-terra
+AI_GATEWAY_API_KEY=        # Vercel AI Gateway API key
+# Text generation is pinned to openai/gpt-5.6-luna
 ```
 
 When AI is unavailable, the system automatically falls back to template-based message generation.
@@ -1237,7 +1237,7 @@ Add to Bot Token Scopes:
 The agent uses a two-tier approach:
 
 1. **Fast Path**: Pattern matching for common intents (greetings, simple commands)
-2. **AI Path**: LLM classification for complex queries (requires `OPENROUTER_API_KEY`)
+2. **AI Path**: LLM classification for complex queries (requires `AI_GATEWAY_API_KEY`)
 3. **Fallback**: Template responses when AI unavailable
 
 ```typescript
