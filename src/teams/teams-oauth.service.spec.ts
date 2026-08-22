@@ -38,6 +38,38 @@ describe('TeamsOAuthService', () => {
     jest.restoreAllMocks();
   });
 
+  it('uses signed mobile state and returns the native oauth-complete URI', () => {
+    const { configServiceMock, redisMock } = buildCollaboratorMocks();
+    const service = new TeamsOAuthService(
+      configServiceMock,
+      {} as DrizzleService,
+      redisMock,
+      { notifyConnected: jest.fn(), notifyDisconnected: jest.fn() } as never,
+    );
+    const installUrl = new URL(
+      service.getInstallUrl('org_1', { userId: 'user_1', returnTo: 'mobile' }),
+    );
+    const state = installUrl.searchParams.get('state');
+
+    expect(state).toBeTruthy();
+    expect(state).not.toBe('org_1');
+    expect(service.resolveCallbackRedirect('success', undefined, state!)).toBe(
+      'collabute-mobile://integrations/oauth-complete?provider=teams&status=success',
+    );
+    expect(
+      service.resolveCallbackRedirect(
+        'error',
+        'token=secret&error_description=private',
+        state!,
+      ),
+    ).toBe(
+      'collabute-mobile://integrations/oauth-complete?provider=teams&status=error&error=oauth_failed',
+    );
+    expect(service.resolveCallbackRedirect('error', 'consent_denied', state!)).toBe(
+      'collabute-mobile://integrations/oauth-complete?provider=teams&status=error&error=consent_denied',
+    );
+  });
+
   it('preserves a signed web return target and redirects success to the frontend', () => {
     const { configServiceMock, redisMock } = buildCollaboratorMocks();
     const service = new TeamsOAuthService(

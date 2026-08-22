@@ -455,7 +455,7 @@ After setup is complete:
 
 1. **Test all features** using the testing section above
 2. **Monitor logs** for any errors during initial usage
-3. **Configure AI** by setting `OPENROUTER_API_KEY` for enhanced intent parsing
+3. **Configure AI** by setting `AI_GATEWAY_API_KEY` for enhanced intent parsing
 4. **Set up cross-service integration** for meeting and task queries
 
 ---

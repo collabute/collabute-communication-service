@@ -86,8 +86,8 @@ export const EnvSchema = z
     POSTHOG_PERSONAL_API_KEY: z.string().optional(),
     POSTHOG_HOST: optionalUrlString,
 
-    // OpenRouter (all text-generation access)
-    OPENROUTER_API_KEY: z.string().min(1).optional(),
+    // AI Gateway (all text-generation access)
+    AI_GATEWAY_API_KEY: z.string().min(1).optional(),
 
     // App URLs
     APP_URL: z

@@ -1,9 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { generateText } from 'ai';
 import { SuggestionAIService } from './suggestion-ai.service';
-import { AiService } from '../../ai';
+import { AiService, PosthogAnalyticsService } from '../../ai';
+import { GatewayMemoryClient } from '../../common';
 import { SUGGESTION_RULES } from './suggestion-rules';
 import type { TriggerContext, Recipient, AIRefinementInput } from './suggestion.types';
+
+jest.mock('ai', () => ({
+  generateText: jest.fn(),
+  Output: {
+    object: jest.fn(({ schema }: { schema: unknown }) => ({ type: 'object', schema })),
+  },
+}));
+
+const mockedGenerateText = jest.mocked(generateText);
 
 describe('SuggestionAIService', () => {
   let service: SuggestionAIService;
@@ -15,18 +26,30 @@ describe('SuggestionAIService', () => {
 
   const createMockAiService = (available: boolean) => ({
     isAvailable: jest.fn().mockReturnValue(available),
+    getGateway: jest.fn().mockReturnValue(available ? {} : null),
     generateText: jest.fn(),
+    getLanguageModel: jest.fn(),
+  });
+
+  const createMockAnalytics = () => ({
+    capture: jest.fn(),
+  });
+
+  const createMockGatewayMemory = () => ({
+    getMemory: jest.fn().mockResolvedValue({ systemPromptAddendum: '' }),
   });
 
   beforeEach(async () => {
     const mockConfig = createMockConfigService({});
-    mockAiService = createMockAiService(false) as unknown as unknown as jest.Mocked<AiService>;
+    mockAiService = createMockAiService(false) as unknown as jest.Mocked<AiService>;
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SuggestionAIService,
         { provide: ConfigService, useValue: mockConfig },
         { provide: AiService, useValue: mockAiService },
+        { provide: PosthogAnalyticsService, useValue: createMockAnalytics() },
+        { provide: GatewayMemoryClient, useValue: createMockGatewayMemory() },
       ],
     }).compile();
 
@@ -47,6 +70,8 @@ describe('SuggestionAIService', () => {
           SuggestionAIService,
           { provide: ConfigService, useValue: mockConfig },
           { provide: AiService, useValue: aiServiceAvailable },
+          { provide: PosthogAnalyticsService, useValue: createMockAnalytics() },
+          { provide: GatewayMemoryClient, useValue: createMockGatewayMemory() },
         ],
       }).compile();
 
@@ -335,20 +360,23 @@ describe('SuggestionAIService', () => {
     it('uses AI when available and parses response', async () => {
       const mockConfig = createMockConfigService({});
       const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockResolvedValue(
-        JSON.stringify({
+      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'openai/gpt-5.6-luna' } as never);
+      mockedGenerateText.mockResolvedValue({
+        output: {
           shouldSuggest: true,
           relevanceScore: 0.9,
           message: 'AI generated message for the meeting',
           reasoning: 'Meeting had important decisions',
-        }),
-      );
+        },
+      } as never);
 
       const module = await Test.createTestingModule({
         providers: [
           SuggestionAIService,
           { provide: ConfigService, useValue: mockConfig },
           { provide: AiService, useValue: aiServiceAvailable },
+          { provide: PosthogAnalyticsService, useValue: createMockAnalytics() },
+          { provide: GatewayMemoryClient, useValue: createMockGatewayMemory() },
         ],
       }).compile();
 
@@ -375,7 +403,7 @@ describe('SuggestionAIService', () => {
       };
       const result = await aiEnabledService.refineSuggestion(input);
 
-      expect(aiServiceAvailable.generateText).toHaveBeenCalled();
+      expect(mockedGenerateText).toHaveBeenCalled();
       expect(result.message).toBe('AI generated message for the meeting');
       expect(result.relevanceScore).toBe(0.9);
       expect(result.reasoning).toContain('AI:');
@@ -384,13 +412,16 @@ describe('SuggestionAIService', () => {
     it('falls back to template when AI response parsing fails', async () => {
       const mockConfig = createMockConfigService({});
       const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockResolvedValue('Invalid JSON response');
+      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'openai/gpt-5.6-luna' } as never);
+      mockedGenerateText.mockRejectedValue(new Error('Invalid JSON response'));
 
       const module = await Test.createTestingModule({
         providers: [
           SuggestionAIService,
           { provide: ConfigService, useValue: mockConfig },
           { provide: AiService, useValue: aiServiceAvailable },
+          { provide: PosthogAnalyticsService, useValue: createMockAnalytics() },
+          { provide: GatewayMemoryClient, useValue: createMockGatewayMemory() },
         ],
       }).compile();
 
@@ -425,13 +456,16 @@ describe('SuggestionAIService', () => {
     it('falls back to template when AI throws error', async () => {
       const mockConfig = createMockConfigService({});
       const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.generateText.mockRejectedValue(new Error('AI service error'));
+      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'openai/gpt-5.6-luna' } as never);
+      mockedGenerateText.mockRejectedValue(new Error('AI service error'));
 
       const module = await Test.createTestingModule({
         providers: [
           SuggestionAIService,
           { provide: ConfigService, useValue: mockConfig },
           { provide: AiService, useValue: aiServiceAvailable },
+          { provide: PosthogAnalyticsService, useValue: createMockAnalytics() },
+          { provide: GatewayMemoryClient, useValue: createMockGatewayMemory() },
         ],
       }).compile();
 
