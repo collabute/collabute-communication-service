@@ -14,7 +14,9 @@ jest.mock('@ai-sdk/gateway', () => ({
 }));
 jest.mock('./ai-gateway-provider', () => ({
   AI_GATEWAY_CHAT_MODEL: 'openai/gpt-5.6-luna',
-  mergeBedrockGatewayProviderOptions: jest.fn(() => ({ gateway: { only: ['bedrock'] } })),
+  mergeBedrockGatewayProviderOptions: jest.fn(() => ({
+    gateway: { order: ['bedrock', 'openai'], only: ['bedrock', 'openai'] },
+  })),
 }));
 jest.mock('@posthog/ai', () => ({ withTracing: (model: unknown) => model }));
 jest.mock('posthog-node', () => ({ PostHog: jest.fn() }));
