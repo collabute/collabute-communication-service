@@ -8,9 +8,6 @@ export {
   type ChatWithToolsRequest,
   type StreamEvent,
 } from './ai.service';
-export {
-  AI_GATEWAY_CHAT_MODEL,
-  mergeBedrockGatewayProviderOptions,
-} from './ai-gateway-provider';
+export { OPENROUTER_CHAT_MODEL } from './openrouter-provider';
 export { PosthogAnalyticsService } from './posthog-analytics.service';
 export { PosthogFeatureFlagService } from './posthog-feature-flag.service';

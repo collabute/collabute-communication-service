@@ -7,14 +7,10 @@ jest.mock('ai', () => ({
   streamText: jest.fn(),
   isStepCount: jest.fn(() => ({ type: 'step-count' })),
 }));
-jest.mock('@ai-sdk/gateway', () => ({
-  createGateway: jest.fn(() => ({
-    languageModel: jest.fn(() => ({ modelId: 'openai/gpt-5.6-luna' })),
+jest.mock('@ai-sdk/openai', () => ({
+  createOpenAI: jest.fn(() => ({
+    chat: jest.fn(() => ({ modelId: 'openai/gpt-5.6-luna' })),
   })),
-}));
-jest.mock('./ai-gateway-provider', () => ({
-  AI_GATEWAY_CHAT_MODEL: 'openai/gpt-5.6-luna',
-  mergeBedrockGatewayProviderOptions: jest.fn(() => ({ gateway: { only: ['bedrock'] } })),
 }));
 jest.mock('@posthog/ai', () => ({ withTracing: (model: unknown) => model }));
 jest.mock('posthog-node', () => ({ PostHog: jest.fn() }));
@@ -34,7 +30,7 @@ describe('AiService streaming contract', () => {
   function createService(): AiService {
     return new AiService({
       get: jest.fn((key: string, fallback?: unknown) =>
-        key === 'AI_GATEWAY_API_KEY' ? 'test-key' : fallback,
+        key === 'OPENROUTER_API_KEY' ? 'test-key' : fallback,
       ),
     } as unknown as ConfigService);
   }
