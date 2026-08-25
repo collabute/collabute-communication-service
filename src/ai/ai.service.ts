@@ -1,14 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateText, streamText, isStepCount } from 'ai';
-import { createGateway } from '@ai-sdk/gateway';
 import { withTracing } from '@posthog/ai';
 import { PostHog } from 'posthog-node';
 import { z } from 'zod';
-import {
-  AI_GATEWAY_CHAT_MODEL,
-  mergeBedrockGatewayProviderOptions,
-} from './ai-gateway-provider';
+import { createOpenRouterProvider, OPENROUTER_CHAT_MODEL } from './openrouter-provider';
 import {
   buildDeterministicToolCompletion,
   serializeToolCompletionContext,
@@ -63,26 +59,26 @@ export interface StreamEvent {
 }
 
 /**
- * AI Service using Vercel AI Gateway (Bedrock-backed Luna).
- * Configure via AI_GATEWAY_API_KEY environment variable.
+ * AI Service using OpenRouter (Luna).
+ * Configure via OPENROUTER_API_KEY environment variable.
  */
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
-  private readonly gateway: ReturnType<typeof createGateway> | null;
+  private readonly provider: ReturnType<typeof createOpenRouterProvider> | null;
   private readonly posthogClient: PostHog | null;
 
   constructor(private readonly configService: ConfigService) {
-    const apiKey = this.configService.get<string>('AI_GATEWAY_API_KEY', '');
+    const apiKey = this.configService.get<string>('OPENROUTER_API_KEY', '');
     const posthogApiKey = this.configService.get<string>('POSTHOG_PROJECT_API_KEY', '');
     const posthogHost = this.configService.get<string>('POSTHOG_HOST', 'https://us.i.posthog.com');
 
     if (!apiKey) {
-      this.logger.warn('AI_GATEWAY_API_KEY not configured - AI features disabled');
-      this.gateway = null;
+      this.logger.warn('OPENROUTER_API_KEY not configured - AI features disabled');
+      this.provider = null;
     } else {
-      this.gateway = createGateway({ apiKey });
-      this.logger.log(`AI Gateway configured with ${AI_GATEWAY_CHAT_MODEL} via Bedrock`);
+      this.provider = createOpenRouterProvider(apiKey);
+      this.logger.log(`OpenRouter configured with ${OPENROUTER_CHAT_MODEL}`);
     }
 
     this.posthogClient = posthogApiKey ? new PostHog(posthogApiKey, { host: posthogHost }) : null;
@@ -104,26 +100,24 @@ export class AiService {
     modelId: string,
     analytics?: LlmAnalyticsContext,
   ): Parameters<typeof generateText>[0]['model'] {
-    if (!this.gateway) {
-      throw new Error('AI Gateway not configured');
+    if (!this.provider) {
+      throw new Error('OpenRouter not configured');
     }
-    if (modelId !== AI_GATEWAY_CHAT_MODEL) {
-      this.logger.warn(
-        `Ignoring non-compliant model "${modelId}"; using ${AI_GATEWAY_CHAT_MODEL} via Bedrock`,
-      );
+    if (modelId !== OPENROUTER_CHAT_MODEL) {
+      this.logger.warn(`Ignoring non-compliant model "${modelId}"; using ${OPENROUTER_CHAT_MODEL}`);
     }
     return this.withPosthogTracing(
-      this.gateway.languageModel(AI_GATEWAY_CHAT_MODEL),
+      this.provider.chat(OPENROUTER_CHAT_MODEL),
       analytics,
     ) as unknown as Parameters<typeof generateText>[0]['model'];
   }
 
   isAvailable(): boolean {
-    return this.gateway !== null;
+    return this.provider !== null;
   }
 
-  getGateway(): ReturnType<typeof createGateway> | null {
-    return this.gateway;
+  getGateway(): ReturnType<typeof createOpenRouterProvider> | null {
+    return this.provider;
   }
 
   private extractUserEmail(analytics?: LlmAnalyticsContext): string | undefined {
@@ -156,11 +150,11 @@ export class AiService {
    * The requested model is centrally pinned to openai/gpt-5.6-luna.
    */
   async generateText(request: ChatRequest): Promise<string> {
-    if (!this.gateway) {
-      throw new Error('AI Gateway not configured');
+    if (!this.provider) {
+      throw new Error('OpenRouter not configured');
     }
 
-    this.logger.debug(`Generating text: model=${AI_GATEWAY_CHAT_MODEL}`);
+    this.logger.debug(`Generating text: model=${OPENROUTER_CHAT_MODEL}`);
 
     const model = this.getLanguageModel(request.model, request.analytics);
 
@@ -170,9 +164,6 @@ export class AiService {
       // Callers embed their system prompt as the first message rather than passing `instructions`.
       allowSystemInMessages: true,
       temperature: request.temperature ?? 0.7,
-      providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
-        typeof generateText
-      >[0]['providerOptions'],
     });
 
     return text;
@@ -183,13 +174,13 @@ export class AiService {
    * The requested model is centrally pinned to openai/gpt-5.6-luna.
    */
   async *streamWithTools(request: ChatWithToolsRequest): AsyncGenerator<StreamEvent> {
-    if (!this.gateway) {
-      yield { type: 'error', error: 'AI Gateway not configured' };
+    if (!this.provider) {
+      yield { type: 'error', error: 'OpenRouter not configured' };
       return;
     }
 
     this.logger.debug(
-      `Streaming with tools: model=${AI_GATEWAY_CHAT_MODEL}, tools=${Object.keys(request.tools).join(', ')}`,
+      `Streaming with tools: model=${OPENROUTER_CHAT_MODEL}, tools=${Object.keys(request.tools).join(', ')}`,
     );
 
     const model = this.getLanguageModel(request.model, request.analytics);
@@ -222,9 +213,6 @@ export class AiService {
         tools: aiTools,
         stopWhen: isStepCount(request.maxSteps ?? 5),
         temperature: request.temperature ?? 0.7,
-        providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
-        typeof generateText
-      >[0]['providerOptions'],
       });
 
       let textSinceLastToolResult = '';
@@ -335,9 +323,6 @@ export class AiService {
               `Retrieved results:\n${serializeToolCompletionContext(records)}`,
           },
         ],
-        providerOptions: mergeBedrockGatewayProviderOptions() as Parameters<
-        typeof generateText
-      >[0]['providerOptions'],
       });
       if (text.trim()) return text.trim();
     } catch (error) {

@@ -4,10 +4,9 @@ import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import {
   AiService,
-  AI_GATEWAY_CHAT_MODEL,
+  OPENROUTER_CHAT_MODEL,
   PosthogAnalyticsService,
 } from '../../ai';
-import { mergeBedrockGatewayProviderOptions } from '../../ai/ai-gateway-provider';
 import {
   COMMUNICATION_ANALYTICS_EVENTS,
   trackCommunicationEvent,
@@ -52,7 +51,7 @@ Set shouldSuggest to false if the content isn't worth sharing (too trivial, no a
  * to template-based message generation when no LLM is configured.
  *
  * Uses Vercel AI SDK through AI Gateway.
- * Configure via AI_GATEWAY_API_KEY environment variable.
+ * Configure via OPENROUTER_API_KEY environment variable.
  */
 @Injectable()
 export class SuggestionAIService {
@@ -65,7 +64,7 @@ export class SuggestionAIService {
     private readonly analytics: PosthogAnalyticsService,
     private readonly gatewayMemory: GatewayMemoryClient,
   ) {
-    this.model = AI_GATEWAY_CHAT_MODEL;
+    this.model = OPENROUTER_CHAT_MODEL;
 
     if (this.aiService.isAvailable()) {
       this.logger.log(`AI refinement enabled with model: ${this.model}`);
@@ -101,7 +100,7 @@ export class SuggestionAIService {
     recipients: Recipient[],
   ): Promise<AIRefinementOutput> {
     if (!this.aiService.getGateway()) {
-      this.logger.warn('AI Gateway not available, falling back to template');
+      this.logger.warn('OpenRouter not available, falling back to template');
       return this.refineWithTemplate(rule, context, recipients);
     }
 
@@ -178,7 +177,6 @@ export class SuggestionAIService {
         allowSystemInMessages: true,
         output: Output.object({ schema: AIRefinementResponseSchema }),
         temperature: 0.5,
-        providerOptions: mergeBedrockGatewayProviderOptions(),
       });
       output = result.output as z.infer<typeof AIRefinementResponseSchema>;
     } catch (error) {
