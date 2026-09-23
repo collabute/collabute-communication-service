@@ -454,7 +454,7 @@ INNGEST_SIGNING_KEY=       # Webhook signing key
 
 # AI (Optional - falls back to templates if not configured)
 AI_GATEWAY_API_KEY=        # Vercel AI Gateway API key
-# Text generation is pinned to openai/gpt-5.6-luna
+# Text generation is pinned to openai/gpt-6-luna
 ```
 
 ---
@@ -910,7 +910,7 @@ The suggestion system uses AI to craft contextual, personalized messages. It use
 ```bash
 # AI Configuration (optional - falls back to templates if not set)
 AI_GATEWAY_API_KEY=        # Vercel AI Gateway API key
-# Text generation is pinned to openai/gpt-5.6-luna
+# Text generation is pinned to openai/gpt-6-luna
 ```
 
 When AI is unavailable, the system automatically falls back to template-based message generation.

@@ -147,7 +147,7 @@ export class AiService {
 
   /**
    * Generate text completion
-   * The requested model is centrally pinned to openai/gpt-5.6-luna.
+   * The requested model is centrally pinned to openai/gpt-6-luna.
    */
   async generateText(request: ChatRequest): Promise<string> {
     if (!this.provider) {
@@ -171,7 +171,7 @@ export class AiService {
 
   /**
    * Stream chat with tool support - AI decides when to use tools
-   * The requested model is centrally pinned to openai/gpt-5.6-luna.
+   * The requested model is centrally pinned to openai/gpt-6-luna.
    */
   async *streamWithTools(request: ChatWithToolsRequest): AsyncGenerator<StreamEvent> {
     if (!this.provider) {
