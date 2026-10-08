@@ -48,7 +48,7 @@ function createRuntime() {
     consumeSetupCodeFromText: jest.fn().mockResolvedValue({ kind: 'not_setup_code' }),
     disableBySpace: jest.fn(),
     enableBySpace: jest.fn(),
-    recordInbound: jest.fn().mockResolvedValue(undefined),
+    recordInbound: jest.fn().mockResolvedValue({ previousInboundAt: null }),
     isSenderAuthorizedForSpace: jest.fn().mockResolvedValue(true),
     resolvePrincipalForSpace: jest.fn().mockResolvedValue({
       connectionId: 'conn_1',
@@ -68,6 +68,7 @@ function createRuntime() {
   } as unknown as ImessageConversationStateService;
 
   const meetingClient = {
+    claimPrepAnswer: jest.fn().mockResolvedValue({ claimed: false }),
     streamAgentChat: jest.fn(() =>
       streamEvents([
         { content: 'Hello ', type: 'chunk' },
@@ -223,6 +224,7 @@ describe('ImessageRuntimeService', () => {
     await runtime.handlePhotonMessage(space, createMessage('Hey bruh'));
 
     expect(meetingClient.streamAgentChat).not.toHaveBeenCalled();
+    expect(meetingClient.claimPrepAnswer).not.toHaveBeenCalled();
     expect(bridge.sendText).toHaveBeenCalledWith(
       space,
       "Yo, I'm here. Send me a meeting question, follow-up, or task and I'll make myself useful fast.",
@@ -334,6 +336,101 @@ describe('ImessageRuntimeService', () => {
         source: 'imessage',
       }),
     );
+  });
+
+  it('saves a reply as the pre-meeting answer and tells the agent which meeting it was for', async () => {
+    const { bridge, meetingClient, runtime, space } = createRuntime();
+    (meetingClient.claimPrepAnswer as jest.Mock).mockResolvedValue({
+      claimed: true,
+      meetingTitle: 'Q4 roadmap review',
+    });
+    const receivedAt = new Date(Date.now() - 1_000);
+
+    await runtime.handlePhotonMessage(space, {
+      ...createMessage('Ship the billing migration first'),
+      timestamp: receivedAt,
+    });
+
+    expect(meetingClient.claimPrepAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org_1', userId: 'user_1' }),
+      {
+        channel: 'imessage',
+        previousInboundAt: undefined,
+        receivedAt,
+        text: 'Ship the billing migration first',
+      },
+    );
+    expect(meetingClient.streamAgentChat).toHaveBeenCalledWith(
+      expect.anything(),
+      'Ship the billing migration first',
+      [],
+      undefined,
+      {
+        photonSpaceId: 'space_1',
+        prepAnswer: { meetingTitle: 'Q4 roadmap review' },
+        provider: 'photon',
+        source: 'imessage',
+        tone: 'funny',
+      },
+    );
+    expect(bridge.sendText).toHaveBeenCalledWith(space, 'Hello there');
+  });
+
+  it('tells meeting-service when the previous message arrived', async () => {
+    const { imessageService, meetingClient, runtime, space } = createRuntime();
+    const previousInboundAt = new Date(Date.now() - 5 * 60 * 1000);
+    (imessageService.recordInbound as jest.Mock).mockResolvedValue({ previousInboundAt });
+
+    await runtime.handlePhotonMessage(space, createMessage('remind me to email Sam'));
+
+    expect(meetingClient.claimPrepAnswer).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ previousInboundAt }),
+    );
+  });
+
+  it('never stamps a pre-meeting answer with a future timestamp', async () => {
+    const { meetingClient, runtime, space } = createRuntime();
+    const before = Date.now();
+
+    await runtime.handlePhotonMessage(space, {
+      ...createMessage('Ship it'),
+      timestamp: new Date(before + 60 * 60 * 1000),
+    });
+
+    const [, input] = (meetingClient.claimPrepAnswer as jest.Mock).mock.calls[0] as [
+      unknown,
+      { receivedAt: Date },
+    ];
+    expect(input.receivedAt.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(input.receivedAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('still replies normally when claiming a pre-meeting answer fails', async () => {
+    const { bridge, meetingClient, runtime, space } = createRuntime();
+    (meetingClient.claimPrepAnswer as jest.Mock).mockRejectedValue(
+      new Error('Service call timeout: /internal/prep-reports/claim-answer'),
+    );
+
+    await runtime.handlePhotonMessage(space, createMessage('What did I miss?'));
+
+    expect(meetingClient.streamAgentChat).toHaveBeenCalledWith(
+      expect.anything(),
+      'What did I miss?',
+      [],
+      undefined,
+      expect.not.objectContaining({ prepAnswer: expect.anything() }),
+    );
+    expect(bridge.sendText).toHaveBeenCalledWith(space, 'Hello there');
+  });
+
+  it('does not offer commands as pre-meeting answers', async () => {
+    const { imessageService, meetingClient, runtime, space } = createRuntime();
+    (imessageService.disableBySpace as jest.Mock).mockResolvedValue(true);
+
+    await runtime.handlePhotonMessage(space, createMessage('STOP'));
+
+    expect(meetingClient.claimPrepAnswer).not.toHaveBeenCalled();
   });
 
   it('handles STOP without calling meeting-service', async () => {

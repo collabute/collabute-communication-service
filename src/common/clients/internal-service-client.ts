@@ -14,6 +14,8 @@ export interface InternalCallOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | undefined>;
+  /** Overrides the default 30s timeout for latency-sensitive calls. */
+  timeoutMs?: number;
 }
 
 const INTERNAL_CONTEXT_HEADER = 'x-collabute-internal-context';
@@ -52,7 +54,7 @@ export class InternalServiceClient {
     const headers = this.buildHeaders(context);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+    const timeoutId = setTimeout(() => controller.abort(), options?.timeoutMs ?? this.timeout);
 
     try {
       this.logger.debug(`Internal call: ${options?.method ?? 'GET'} ${url.pathname}`);
