@@ -514,11 +514,27 @@ export class ImessageService {
     return expected.length === provided.length && timingSafeEqual(expected, provided);
   }
 
-  async recordInbound(spaceId: string, messageId?: string, text?: string): Promise<void> {
+  /**
+   * Records an inbound message and returns when the previous one arrived, so
+   * callers can tell whether this is the user's first message since something
+   * we sent (for example a pre-meeting question).
+   */
+  async recordInbound(
+    spaceId: string,
+    messageId?: string,
+    text?: string,
+  ): Promise<{ previousInboundAt: Date | null }> {
     const principal = await this.resolvePrincipalForSpace(spaceId, { includeDisabled: true });
     if (!principal) {
-      return;
+      return { previousInboundAt: null };
     }
+
+    const [previous] = await this.drizzle.db
+      .select({ lastInboundAt: imessageAgentConnections.lastInboundAt })
+      .from(imessageAgentConnections)
+      .where(eq(imessageAgentConnections.id, principal.connectionId))
+      .limit(1);
+    const previousInboundAt = previous?.lastInboundAt ?? null;
 
     await this.drizzle.db
       .update(imessageAgentConnections)
@@ -526,7 +542,7 @@ export class ImessageService {
       .where(eq(imessageAgentConnections.id, principal.connectionId));
 
     if (!messageId) {
-      return;
+      return { previousInboundAt };
     }
 
     await this.drizzle.db
@@ -542,6 +558,8 @@ export class ImessageService {
         userId: principal.platformUserId,
       })
       .onConflictDoNothing();
+
+    return { previousInboundAt };
   }
 
   async disableBySpace(spaceId: string): Promise<boolean> {

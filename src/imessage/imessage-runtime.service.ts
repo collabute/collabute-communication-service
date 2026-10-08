@@ -126,7 +126,11 @@ export class ImessageRuntimeService implements OnModuleDestroy {
       return;
     }
 
-    await this.imessageService.recordInbound(space.id, message.id, text);
+    const { previousInboundAt } = await this.imessageService.recordInbound(
+      space.id,
+      message.id,
+      text,
+    );
 
     const state = await this.conversationState.get(space.id);
     const visibleHistory = state?.recentMessages ?? [];
@@ -156,7 +160,13 @@ export class ImessageRuntimeService implements OnModuleDestroy {
       userPermissions: principal.userPermissions,
       userRole: principal.userRole,
     };
-    const prepAnswer = await this.claimPrepAnswer(callContext, text, message, space.id);
+    const prepAnswer = await this.claimPrepAnswer(
+      callContext,
+      text,
+      message,
+      previousInboundAt,
+      space.id,
+    );
 
     const channelContext: ImessageAgentChannelContext = {
       photonSpaceId: space.id,
@@ -240,18 +250,22 @@ export class ImessageRuntimeService implements OnModuleDestroy {
 
   /**
    * Offers the reply to meeting-service as the answer to an open pre-meeting
-   * question. A failed or slow claim must never cost the user their reply, so
-   * errors are logged and the message continues as normal chat.
+   * question. Meeting-service only claims the first message after the question
+   * went out, using `previousInboundAt`. A failed or slow claim must never cost
+   * the user their reply, so errors are logged and the message continues as
+   * normal chat.
    */
   private async claimPrepAnswer(
     ctx: InternalCallContext,
     text: string,
     message: PhotonMessage,
+    previousInboundAt: Date | null,
     spaceId: string,
   ): Promise<{ meetingTitle: string } | null> {
     try {
       const result = await this.meetingClient.claimPrepAnswer(ctx, {
         channel: 'imessage',
+        previousInboundAt: previousInboundAt ?? undefined,
         receivedAt: this.receivedAt(message),
         text: text.slice(0, PREP_ANSWER_MAX_LENGTH),
       });

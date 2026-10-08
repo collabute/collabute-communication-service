@@ -48,7 +48,7 @@ function createRuntime() {
     consumeSetupCodeFromText: jest.fn().mockResolvedValue({ kind: 'not_setup_code' }),
     disableBySpace: jest.fn(),
     enableBySpace: jest.fn(),
-    recordInbound: jest.fn().mockResolvedValue(undefined),
+    recordInbound: jest.fn().mockResolvedValue({ previousInboundAt: null }),
     isSenderAuthorizedForSpace: jest.fn().mockResolvedValue(true),
     resolvePrincipalForSpace: jest.fn().mockResolvedValue({
       connectionId: 'conn_1',
@@ -353,7 +353,12 @@ describe('ImessageRuntimeService', () => {
 
     expect(meetingClient.claimPrepAnswer).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: 'org_1', userId: 'user_1' }),
-      { channel: 'imessage', receivedAt, text: 'Ship the billing migration first' },
+      {
+        channel: 'imessage',
+        previousInboundAt: undefined,
+        receivedAt,
+        text: 'Ship the billing migration first',
+      },
     );
     expect(meetingClient.streamAgentChat).toHaveBeenCalledWith(
       expect.anything(),
@@ -369,6 +374,19 @@ describe('ImessageRuntimeService', () => {
       },
     );
     expect(bridge.sendText).toHaveBeenCalledWith(space, 'Hello there');
+  });
+
+  it('tells meeting-service when the previous message arrived', async () => {
+    const { imessageService, meetingClient, runtime, space } = createRuntime();
+    const previousInboundAt = new Date(Date.now() - 5 * 60 * 1000);
+    (imessageService.recordInbound as jest.Mock).mockResolvedValue({ previousInboundAt });
+
+    await runtime.handlePhotonMessage(space, createMessage('remind me to email Sam'));
+
+    expect(meetingClient.claimPrepAnswer).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ previousInboundAt }),
+    );
   });
 
   it('never stamps a pre-meeting answer with a future timestamp', async () => {

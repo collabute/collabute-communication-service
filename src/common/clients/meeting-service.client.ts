@@ -30,6 +30,8 @@ export interface AgentStreamChannelContext {
 
 export interface ClaimPrepAnswerInput {
   channel: 'imessage';
+  /** When the user's previous message arrived; only the first reply after the question claims it. */
+  previousInboundAt?: Date;
   receivedAt: Date;
   text: string;
 }
@@ -211,7 +213,8 @@ export class MeetingServiceClient {
   /**
    * Save a chat reply as the answer to the user's open pre-meeting question.
    * Meeting-service only claims it when a question was delivered on this
-   * channel before the reply arrived and the meeting has not ended yet.
+   * channel before the reply arrived, nothing else was received since, and the
+   * meeting has not ended yet.
    */
   async claimPrepAnswer(
     ctx: InternalCallContext,
@@ -225,6 +228,7 @@ export class MeetingServiceClient {
         body: {
           channel: input.channel,
           organizationId: ctx.organizationId,
+          previousInboundAt: input.previousInboundAt?.toISOString(),
           receivedAt: input.receivedAt.toISOString(),
           text: input.text,
           userId: ctx.userId,
