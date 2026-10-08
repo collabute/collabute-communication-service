@@ -28,6 +28,16 @@ export interface AgentStreamChannelContext {
   [key: string]: unknown;
 }
 
+export interface ClaimPrepAnswerInput {
+  channel: 'imessage';
+  /** When the user's previous message arrived; only the first reply after the question claims it. */
+  previousInboundAt?: Date;
+  receivedAt: Date;
+  text: string;
+}
+
+export type ClaimPrepAnswerResult = { claimed: false } | { claimed: true; meetingTitle: string };
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -89,6 +99,9 @@ export class MeetingServiceClient {
 
   /** Stream read timeout in milliseconds */
   private readonly STREAM_TIMEOUT_MS = 60_000;
+
+  /** Claiming runs before every agent reply, so it must never stall the chat. */
+  private readonly CLAIM_PREP_ANSWER_TIMEOUT_MS = 5_000;
 
   /**
    * Stream AI agent chat from Meeting Service
@@ -195,6 +208,35 @@ export class MeetingServiceClient {
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
+  }
+
+  /**
+   * Save a chat reply as the answer to the user's open pre-meeting question.
+   * Meeting-service only claims it when a question was delivered on this
+   * channel before the reply arrived, nothing else was received since, and the
+   * meeting has not ended yet.
+   */
+  async claimPrepAnswer(
+    ctx: InternalCallContext,
+    input: ClaimPrepAnswerInput,
+  ): Promise<ClaimPrepAnswerResult> {
+    return this.client.call<ClaimPrepAnswerResult>(
+      this.baseUrl,
+      '/internal/prep-reports/claim-answer',
+      ctx,
+      {
+        body: {
+          channel: input.channel,
+          organizationId: ctx.organizationId,
+          previousInboundAt: input.previousInboundAt?.toISOString(),
+          receivedAt: input.receivedAt.toISOString(),
+          text: input.text,
+          userId: ctx.userId,
+        },
+        method: 'POST',
+        timeoutMs: this.CLAIM_PREP_ANSWER_TIMEOUT_MS,
+      },
+    );
   }
 
   /**

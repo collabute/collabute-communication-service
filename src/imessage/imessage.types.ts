@@ -127,6 +127,8 @@ export interface ImessageConversationState {
 export interface ImessageAgentChannelContext {
   [key: string]: unknown;
   photonSpaceId: string;
+  /** Set when this message was saved as the answer to a pre-meeting question. */
+  prepAnswer?: { meetingTitle: string };
   provider: 'photon';
   source: 'imessage';
   tone: ImessageAgentTone;

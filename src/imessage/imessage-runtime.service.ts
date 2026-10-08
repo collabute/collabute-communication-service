@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { MeetingServiceClient } from '../common';
+import { MeetingServiceClient, type InternalCallContext } from '../common';
 import { RedisService } from '../redis';
 import { ImessageConversationStateService } from './imessage-conversation-state.service';
 import {
@@ -15,6 +15,8 @@ const DEDUPE_TTL_SECONDS = 24 * 60 * 60;
 const LOCAL_DEDUPE_MAX = 1000;
 const RECENT_HISTORY_MAX_MESSAGES = 12;
 const RECENT_HISTORY_MAX_CONTENT_LENGTH = 1200;
+const PREP_ANSWER_MAX_LENGTH = 4000;
+const PREP_ANSWER_TITLE_MAX_LENGTH = 300;
 
 type ImessageCommand = 'help' | 'start' | 'stop';
 type ImessageVisibleHistoryMessage = {
@@ -124,7 +126,11 @@ export class ImessageRuntimeService implements OnModuleDestroy {
       return;
     }
 
-    await this.imessageService.recordInbound(space.id, message.id, text);
+    const { previousInboundAt } = await this.imessageService.recordInbound(
+      space.id,
+      message.id,
+      text,
+    );
 
     const state = await this.conversationState.get(space.id);
     const visibleHistory = state?.recentMessages ?? [];
@@ -147,21 +153,31 @@ export class ImessageRuntimeService implements OnModuleDestroy {
     let streamError: string | null = null;
     const agentMessage = this.buildAgentMessage(text, visibleHistory);
 
+    const callContext: InternalCallContext = {
+      organizationId: principal.organizationId,
+      userEmail: principal.email ?? undefined,
+      userId: principal.platformUserId,
+      userPermissions: principal.userPermissions,
+      userRole: principal.userRole,
+    };
+    const prepAnswer = await this.claimPrepAnswer(
+      callContext,
+      text,
+      message,
+      previousInboundAt,
+      space.id,
+    );
+
     const channelContext: ImessageAgentChannelContext = {
       photonSpaceId: space.id,
+      ...(prepAnswer ? { prepAnswer } : {}),
       provider: 'photon',
       source: 'imessage',
       tone: principal.settings.tone,
     };
 
     const stream = this.meetingClient.streamAgentChat(
-      {
-        organizationId: principal.organizationId,
-        userEmail: principal.email ?? undefined,
-        userId: principal.platformUserId,
-        userPermissions: principal.userPermissions,
-        userRole: principal.userRole,
-      },
+      callContext,
       agentMessage,
       visibleHistory,
       backendConversationId,
@@ -230,6 +246,48 @@ export class ImessageRuntimeService implements OnModuleDestroy {
     if (this.running) {
       this.logger.log('iMessage runtime module shutting down');
     }
+  }
+
+  /**
+   * Offers the reply to meeting-service as the answer to an open pre-meeting
+   * question. Meeting-service only claims the first message after the question
+   * went out, using `previousInboundAt`. A failed or slow claim must never cost
+   * the user their reply, so errors are logged and the message continues as
+   * normal chat.
+   */
+  private async claimPrepAnswer(
+    ctx: InternalCallContext,
+    text: string,
+    message: PhotonMessage,
+    previousInboundAt: Date | null,
+    spaceId: string,
+  ): Promise<{ meetingTitle: string } | null> {
+    try {
+      const result = await this.meetingClient.claimPrepAnswer(ctx, {
+        channel: 'imessage',
+        previousInboundAt: previousInboundAt ?? undefined,
+        receivedAt: this.receivedAt(message),
+        text: text.slice(0, PREP_ANSWER_MAX_LENGTH),
+      });
+      if (!result.claimed) {
+        return null;
+      }
+
+      this.logger.log(`Saved iMessage reply as a pre-meeting answer for space ${spaceId}`);
+      return { meetingTitle: result.meetingTitle.slice(0, PREP_ANSWER_TITLE_MAX_LENGTH) };
+    } catch (error) {
+      this.logger.warn(`Could not claim pre-meeting answer for space ${spaceId}`, error);
+      return null;
+    }
+  }
+
+  private receivedAt(message: PhotonMessage): Date {
+    const timestamp = message.timestamp;
+    if (timestamp instanceof Date && !Number.isNaN(timestamp.getTime())) {
+      // Clamp clock skew: a reply cannot arrive after we process it.
+      return timestamp.getTime() > Date.now() ? new Date() : timestamp;
+    }
+    return new Date();
   }
 
   private async handleCommand(command: ImessageCommand, space: PhotonSpace): Promise<void> {
