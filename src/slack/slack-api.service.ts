@@ -545,6 +545,26 @@ export class SlackApiService {
     }
   }
 
+  /** A link to a sent message, or null if Slack won't give one. Never throws. */
+  async getPermalink(
+    organizationId: string,
+    channelId: string,
+    messageTs: string,
+  ): Promise<string | null> {
+    try {
+      const { client, workspaceId } = await this.getClientForOrg(organizationId);
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'chat.getPermalink', () =>
+        client.chat.getPermalink({ channel: channelId, message_ts: messageTs }),
+      );
+      return result.ok ? (result.permalink ?? null) : null;
+    } catch (error) {
+      this.logger.warn(
+        `Could not get a permalink for ${channelId}/${messageTs}: ${extractSlackErrorDetails(error)}`,
+      );
+      return null;
+    }
+  }
+
   async sendEphemeralMessage(
     organizationId: string,
     channelId: string,

@@ -14,13 +14,18 @@ describe('SlackShareService', () => {
     getChannelInfo: jest.fn(),
     getUserInfo: jest.fn(),
     listChannels: jest.fn(),
+    getPermalink: jest.fn(),
+  };
+
+  const shares = {
+    record: jest.fn(),
   };
 
   let service: SlackShareService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new SlackShareService(meetingClient as never, slackApi as never);
+    service = new SlackShareService(meetingClient as never, slackApi as never, shares as never);
   });
 
   it('returns INVALID_RECIPIENT when selected Slack user does not exist', async () => {
@@ -126,5 +131,92 @@ describe('SlackShareService', () => {
       messageId: '174000.123',
     });
     expect(slackApi.sendDirectMessage).toHaveBeenCalled();
+  });
+
+  const summary = {
+    meeting: { title: 'Weekly Sync', summary: 'We aligned on milestones.' },
+  };
+
+  it('records a DM share with the DM channel, the person and a permalink', async () => {
+    slackApi.getUserInfo.mockResolvedValue({
+      id: 'U123',
+      name: 'alex',
+      realName: 'Alex Kim',
+      isDeleted: false,
+      isBot: false,
+    });
+    meetingClient.getMeetingSummary.mockResolvedValue(summary);
+    slackApi.sendDirectMessage.mockResolvedValue({ channelId: 'D123', messageTs: '174000.123' });
+    slackApi.getPermalink.mockResolvedValue('https://acme.slack.com/archives/D123/p174000123');
+
+    await service.shareMeeting(organizationId, userId, {
+      meetingId: 'meeting_ok',
+      recipientType: 'user',
+      recipientId: 'U123',
+      source: 'manual',
+    });
+
+    expect(slackApi.getPermalink).toHaveBeenCalledWith(organizationId, 'D123', '174000.123');
+    expect(shares.record).toHaveBeenCalledWith({
+      organizationId,
+      meetingId: 'meeting_ok',
+      sharedByUserId: userId,
+      channel: 'slack',
+      targetLabel: 'Alex Kim',
+      externalRef: 'D123:174000.123',
+      url: 'https://acme.slack.com/archives/D123/p174000123',
+    });
+  });
+
+  it('labels a channel share with a hash', async () => {
+    slackApi.getChannelInfo.mockResolvedValue({ id: 'C1', name: 'launch', isMember: true });
+    meetingClient.getMeetingSummary.mockResolvedValue(summary);
+    slackApi.sendMessage.mockResolvedValue('174000.456');
+    slackApi.getPermalink.mockResolvedValue(null);
+
+    const result = await service.shareMeeting(organizationId, userId, {
+      meetingId: 'meeting_ok',
+      recipientType: 'channel',
+      recipientId: 'C1',
+      source: 'manual',
+    });
+
+    expect(result).toEqual({ success: true, messageId: '174000.456' });
+    expect(shares.record).toHaveBeenCalledWith(
+      expect.objectContaining({ targetLabel: '#launch', externalRef: 'C1:174000.456', url: null }),
+    );
+  });
+
+  it('does not record proactive sends, which the suggestion rows already track', async () => {
+    slackApi.getChannelInfo.mockResolvedValue({ id: 'C1', name: 'launch', isMember: true });
+    meetingClient.getMeetingSummary.mockResolvedValue(summary);
+    slackApi.sendMessage.mockResolvedValue('174000.456');
+
+    await service.shareMeeting(organizationId, userId, {
+      meetingId: 'meeting_ok',
+      recipientType: 'channel',
+      recipientId: 'C1',
+      source: 'proactive',
+    });
+
+    expect(shares.record).not.toHaveBeenCalled();
+  });
+
+  it('does not record a share that failed to send', async () => {
+    slackApi.getChannelInfo.mockResolvedValue({ id: 'C1', name: 'launch', isMember: true });
+    meetingClient.getMeetingSummary.mockResolvedValue(summary);
+    slackApi.sendMessage.mockRejectedValue(new Error('channel_not_found'));
+
+    const result = await service.shareMeeting(organizationId, userId, {
+      meetingId: 'meeting_ok',
+      recipientType: 'channel',
+      recipientId: 'C1',
+      source: 'manual',
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({ success: false, errorCode: 'SLACK_SEND_FAILED' }),
+    );
+    expect(shares.record).not.toHaveBeenCalled();
   });
 });
