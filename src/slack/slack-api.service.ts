@@ -54,6 +54,12 @@ function isMissingScopeError(error: unknown): boolean {
   return apiError === 'missing_scope' || error.message.includes('missing_scope');
 }
 
+interface SendMessageOptions {
+  blocks?: Record<string, unknown>[];
+  threadTs?: string;
+  replyBroadcast?: boolean;
+}
+
 @Injectable()
 export class SlackApiService {
   private readonly logger = new Logger(SlackApiService.name);
@@ -509,12 +515,22 @@ export class SlackApiService {
     organizationId: string,
     channelId: string,
     text: string,
-    options?: {
-      blocks?: Record<string, unknown>[];
-      threadTs?: string;
-      replyBroadcast?: boolean;
-    },
+    options?: SendMessageOptions,
   ): Promise<string | null> {
+    const posted = await this.postMessage(organizationId, channelId, text, options);
+    return posted?.messageTs ?? null;
+  }
+
+  /**
+   * Like sendMessage, but also returns the conversation Slack actually posted
+   * to. Posting to a user id lands in the app's DM with them (a D… id).
+   */
+  async postMessage(
+    organizationId: string,
+    channelId: string,
+    text: string,
+    options?: SendMessageOptions,
+  ): Promise<{ channelId: string; messageTs: string } | null> {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
@@ -534,7 +550,7 @@ export class SlackApiService {
         throw new BadRequestException(`Slack API rejected message to channel ${channelId}`);
       }
 
-      return result.ts ?? null;
+      return result.ts ? { channelId: result.channel ?? channelId, messageTs: result.ts } : null;
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
