@@ -9,7 +9,7 @@ jest.mock('ai', () => ({
 }));
 jest.mock('@ai-sdk/openai', () => ({
   createOpenAI: jest.fn(() => ({
-    chat: jest.fn(() => ({ modelId: 'openai/gpt-6-luna' })),
+    chat: jest.fn(() => ({ modelId: 'anthropic/claude-haiku-5.5' })),
   })),
 }));
 jest.mock('@posthog/ai', () => ({ withTracing: (model: unknown) => model }));
@@ -41,7 +41,7 @@ describe('AiService streaming contract', () => {
     } as never);
     const events: StreamEvent[] = [];
     for await (const event of createService().streamWithTools({
-      model: 'openai/gpt-6-luna',
+      model: 'anthropic/claude-haiku-5.5',
       messages: [{ role: 'user', content: 'Say hello' }],
       tools: {},
     })) {
@@ -66,7 +66,7 @@ describe('AiService streaming contract', () => {
     } as never);
     const events: StreamEvent[] = [];
     for await (const event of createService().streamWithTools({
-      model: 'openai/gpt-6-luna',
+      model: 'anthropic/claude-haiku-5.5',
       messages: [{ role: 'user', content: 'Check Slack for release updates' }],
       tools: {
         searchSlackMessages: {

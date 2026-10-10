@@ -360,7 +360,7 @@ describe('SuggestionAIService', () => {
     it('uses AI when available and parses response', async () => {
       const mockConfig = createMockConfigService({});
       const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'openai/gpt-6-luna' } as never);
+      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'anthropic/claude-haiku-5.5' } as never);
       mockedGenerateText.mockResolvedValue({
         output: {
           shouldSuggest: true,
@@ -412,7 +412,7 @@ describe('SuggestionAIService', () => {
     it('falls back to template when AI response parsing fails', async () => {
       const mockConfig = createMockConfigService({});
       const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'openai/gpt-6-luna' } as never);
+      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'anthropic/claude-haiku-5.5' } as never);
       mockedGenerateText.mockRejectedValue(new Error('Invalid JSON response'));
 
       const module = await Test.createTestingModule({
@@ -456,7 +456,7 @@ describe('SuggestionAIService', () => {
     it('falls back to template when AI throws error', async () => {
       const mockConfig = createMockConfigService({});
       const aiServiceAvailable = createMockAiService(true) as unknown as jest.Mocked<AiService>;
-      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'openai/gpt-6-luna' } as never);
+      aiServiceAvailable.getLanguageModel.mockReturnValue({ modelId: 'anthropic/claude-haiku-5.5' } as never);
       mockedGenerateText.mockRejectedValue(new Error('AI service error'));
 
       const module = await Test.createTestingModule({

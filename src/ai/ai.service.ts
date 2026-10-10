@@ -59,7 +59,7 @@ export interface StreamEvent {
 }
 
 /**
- * AI Service using OpenRouter (Luna).
+ * AI Service using OpenRouter (Claude Haiku 5.5).
  * Configure via OPENROUTER_API_KEY environment variable.
  */
 @Injectable()
@@ -147,7 +147,7 @@ export class AiService {
 
   /**
    * Generate text completion
-   * The requested model is centrally pinned to openai/gpt-6-luna.
+   * The requested model is centrally pinned to anthropic/claude-haiku-5.5.
    */
   async generateText(request: ChatRequest): Promise<string> {
     if (!this.provider) {
@@ -171,7 +171,7 @@ export class AiService {
 
   /**
    * Stream chat with tool support - AI decides when to use tools
-   * The requested model is centrally pinned to openai/gpt-6-luna.
+   * The requested model is centrally pinned to anthropic/claude-haiku-5.5.
    */
   async *streamWithTools(request: ChatWithToolsRequest): AsyncGenerator<StreamEvent> {
     if (!this.provider) {
