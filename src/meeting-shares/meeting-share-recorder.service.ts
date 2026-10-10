@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DrizzleService, meetingShares, type MeetingShareChannel } from '../database';
+import { DrizzleService, meetingShareEvents, type MeetingShareChannel } from '../database';
 
 export interface RecordMeetingShareInput {
   organizationId: string;
@@ -23,7 +23,7 @@ export class MeetingShareRecorder {
 
   async record(input: RecordMeetingShareInput): Promise<void> {
     try {
-      await this.drizzle.db.insert(meetingShares).values({
+      await this.drizzle.db.insert(meetingShareEvents).values({
         organizationId: input.organizationId,
         meetingId: input.meetingId,
         sharedByUserId: input.sharedByUserId,

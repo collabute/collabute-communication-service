@@ -1,16 +1,17 @@
 import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { createId } from './utils';
 
-/** Mirrors the gateway's meeting_shares (the gateway owns the migration). */
+/** Mirrors the gateway's meeting_share_events (the gateway owns the migration). */
 export const MEETING_SHARE_CHANNELS = ['slack', 'teams', 'email', 'link'] as const;
 export type MeetingShareChannel = (typeof MEETING_SHARE_CHANNELS)[number];
 
 /**
  * A meeting summary a person sent outside Collabute. Written by the Share to
  * Slack / Share to Teams flows; read by the gateway's meeting trail.
+ * Not meeting-service's meeting_shares (share links), a different table.
  */
-export const meetingShares = pgTable(
-  'meeting_shares',
+export const meetingShareEvents = pgTable(
+  'meeting_share_events',
   {
     id: text('id').primaryKey().$defaultFn(createId),
     meetingId: text('meeting_id').notNull(),
@@ -25,12 +26,12 @@ export const meetingShares = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
-    orgMeetingIdx: index('meeting_shares_org_meeting_idx').on(
+    orgMeetingIdx: index('meeting_share_events_org_meeting_idx').on(
       table.organizationId,
       table.meetingId,
     ),
   }),
 );
 
-export type MeetingShare = typeof meetingShares.$inferSelect;
-export type NewMeetingShare = typeof meetingShares.$inferInsert;
+export type MeetingShareEvent = typeof meetingShareEvents.$inferSelect;
+export type NewMeetingShareEvent = typeof meetingShareEvents.$inferInsert;
