@@ -155,13 +155,7 @@ export class TeamsInternalController {
       throw new BadRequestException('limit must be between 1 and 200');
     }
 
-    return this.teamsInternal.getThreadReplies(
-      organizationId,
-      teamId,
-      channelId,
-      messageId,
-      limit,
-    );
+    return this.teamsInternal.getThreadReplies(organizationId, teamId, channelId, messageId, limit);
   }
 
   @Post('messages')
@@ -196,16 +190,18 @@ export class TeamsInternalController {
 
   /**
    * POST /internal/teams/dm
-   * Resolve a Collabute userId to their Teams identity within the org's tenant and
-   * send a 1:1 message. Returns { delivered: false, reason: 'no_identity' } (HTTP 200)
-   * when unmapped.
+   * Send a 1:1 message, to a Collabute user (`userId`, resolved to their Teams
+   * identity in the org's tenant) or to a tenant member by Microsoft id
+   * (`aadUserId`). Returns { delivered: false, reason } (HTTP 200) when the
+   * person can't be reached.
    */
   @Post('dm')
   async sendDirectMessage(
     @Headers('x-organization-id') organizationId: string,
     @Body()
     body: {
-      userId: string;
+      userId?: string;
+      aadUserId?: string;
       text: string;
       card?: Record<string, unknown>;
     },
@@ -214,8 +210,10 @@ export class TeamsInternalController {
       throw new BadRequestException('x-organization-id header is required');
     }
 
-    if (!body.userId || typeof body.userId !== 'string') {
-      throw new BadRequestException('userId is required');
+    const hasUserId = typeof body.userId === 'string' && body.userId.length > 0;
+    const hasAadUserId = typeof body.aadUserId === 'string' && body.aadUserId.length > 0;
+    if (hasUserId === hasAadUserId) {
+      throw new BadRequestException('Provide exactly one of userId or aadUserId');
     }
 
     if (!body.text || body.text.trim().length === 0) {
@@ -226,12 +224,19 @@ export class TeamsInternalController {
       throw new BadRequestException('card must be an object');
     }
 
-    return this.teamsInternal.sendDirectMessageToUser(
-      organizationId,
-      body.userId,
-      body.text.trim(),
-      body.card,
-    );
+    return hasAadUserId
+      ? this.teamsInternal.sendDirectMessageToAadUser(
+          organizationId,
+          body.aadUserId as string,
+          body.text.trim(),
+          body.card,
+        )
+      : this.teamsInternal.sendDirectMessageToUser(
+          organizationId,
+          body.userId as string,
+          body.text.trim(),
+          body.card,
+        );
   }
 
   /**
