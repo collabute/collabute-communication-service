@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '../common';
 import { RedisModule } from '../redis';
+import { MeetingSharesModule } from '../meeting-shares/meeting-shares.module';
 import { AiModule } from '../ai';
 import { TeamsController } from './teams.controller';
 import { TeamsWebhookController } from './teams-webhook.controller';
@@ -26,7 +27,7 @@ import { TeamsConversationStateService } from './chat-sdk/teams-conversation-sta
 import { TeamsPrincipalResolverService } from './chat-sdk/teams-principal-resolver.service';
 
 @Module({
-  imports: [ClientsModule, RedisModule, AiModule],
+  imports: [ClientsModule, RedisModule, AiModule, MeetingSharesModule],
   controllers: [
     TeamsController,
     TeamsWebhookController,

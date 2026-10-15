@@ -54,6 +54,12 @@ function isMissingScopeError(error: unknown): boolean {
   return apiError === 'missing_scope' || error.message.includes('missing_scope');
 }
 
+interface SendMessageOptions {
+  blocks?: Record<string, unknown>[];
+  threadTs?: string;
+  replyBroadcast?: boolean;
+}
+
 @Injectable()
 export class SlackApiService {
   private readonly logger = new Logger(SlackApiService.name);
@@ -509,12 +515,22 @@ export class SlackApiService {
     organizationId: string,
     channelId: string,
     text: string,
-    options?: {
-      blocks?: Record<string, unknown>[];
-      threadTs?: string;
-      replyBroadcast?: boolean;
-    },
+    options?: SendMessageOptions,
   ): Promise<string | null> {
+    const posted = await this.postMessage(organizationId, channelId, text, options);
+    return posted?.messageTs ?? null;
+  }
+
+  /**
+   * Like sendMessage, but also returns the conversation Slack actually posted
+   * to. Posting to a user id lands in the app's DM with them (a D… id).
+   */
+  async postMessage(
+    organizationId: string,
+    channelId: string,
+    text: string,
+    options?: SendMessageOptions,
+  ): Promise<{ channelId: string; messageTs: string } | null> {
     const { client, workspaceId } = await this.getClientForOrg(organizationId);
 
     try {
@@ -534,7 +550,7 @@ export class SlackApiService {
         throw new BadRequestException(`Slack API rejected message to channel ${channelId}`);
       }
 
-      return result.ts ?? null;
+      return result.ts ? { channelId: result.channel ?? channelId, messageTs: result.ts } : null;
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
@@ -542,6 +558,26 @@ export class SlackApiService {
       const errorDetails = extractSlackErrorDetails(error);
       this.logger.error(`Failed to send Slack message to ${channelId}: ${errorDetails}`);
       throw new InternalServerErrorException(`Failed to send Slack message: ${errorDetails}`);
+    }
+  }
+
+  /** A link to a sent message, or null if Slack won't give one. Never throws. */
+  async getPermalink(
+    organizationId: string,
+    channelId: string,
+    messageTs: string,
+  ): Promise<string | null> {
+    try {
+      const { client, workspaceId } = await this.getClientForOrg(organizationId);
+      const result = await this.executeWithRateLimitAndRetry(workspaceId, 'chat.getPermalink', () =>
+        client.chat.getPermalink({ channel: channelId, message_ts: messageTs }),
+      );
+      return result.ok ? (result.permalink ?? null) : null;
+    } catch (error) {
+      this.logger.warn(
+        `Could not get a permalink for ${channelId}/${messageTs}: ${extractSlackErrorDetails(error)}`,
+      );
+      return null;
     }
   }
 

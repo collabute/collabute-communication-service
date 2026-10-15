@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MeetingServiceClient } from '../common';
+import { MeetingShareRecorder } from '../meeting-shares/meeting-share-recorder.service';
 import { SlackApiService } from './slack-api.service';
 import type { ShareMeetingToSlackInput, ShareMeetingToSlackResult } from './slack.types';
 
@@ -10,6 +11,7 @@ export class SlackShareService {
   constructor(
     private readonly meetingClient: MeetingServiceClient,
     private readonly slackApi: SlackApiService,
+    private readonly shares: MeetingShareRecorder,
   ) {}
 
   async shareMeeting(
@@ -54,27 +56,38 @@ export class SlackShareService {
     }
 
     try {
+      let channelId: string;
+      let messageTs: string | null;
       if (input.recipientType === 'channel') {
-        const messageId = await this.slackApi.sendMessage(
+        channelId = recipient.recipientId;
+        messageTs = await this.slackApi.sendMessage(organizationId, channelId, message);
+      } else {
+        const dmResult = await this.slackApi.sendDirectMessage(
           organizationId,
           recipient.recipientId,
           message,
         );
-        return {
-          success: true,
-          messageId: messageId ?? undefined,
-        };
+        channelId = dmResult?.channelId ?? recipient.recipientId;
+        messageTs = dmResult?.messageTs ?? null;
       }
 
-      const dmResult = await this.slackApi.sendDirectMessage(
-        organizationId,
-        recipient.recipientId,
-        message,
-      );
+      if (input.source === 'manual') {
+        await this.recordShare({
+          organizationId,
+          userId,
+          meetingId: input.meetingId,
+          targetLabel:
+            input.recipientType === 'channel' && recipient.recipientName
+              ? `#${recipient.recipientName}`
+              : (recipient.recipientName ?? null),
+          channelId,
+          messageTs,
+        });
+      }
 
       return {
         success: true,
-        messageId: dmResult?.messageTs,
+        messageId: messageTs ?? undefined,
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to send message';
@@ -88,6 +101,28 @@ export class SlackShareService {
         errorMessage,
       };
     }
+  }
+
+  private async recordShare(share: {
+    organizationId: string;
+    userId: string;
+    meetingId: string;
+    targetLabel: string | null;
+    channelId: string;
+    messageTs: string | null;
+  }): Promise<void> {
+    const url = share.messageTs
+      ? await this.slackApi.getPermalink(share.organizationId, share.channelId, share.messageTs)
+      : null;
+    await this.shares.record({
+      organizationId: share.organizationId,
+      meetingId: share.meetingId,
+      sharedByUserId: share.userId,
+      channel: 'slack',
+      targetLabel: share.targetLabel,
+      externalRef: share.messageTs ? `${share.channelId}:${share.messageTs}` : null,
+      url,
+    });
   }
 
   private async resolveRecipient(

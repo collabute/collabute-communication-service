@@ -21,6 +21,7 @@ import { SlackInternalController, SlackInternalService } from './internal';
 import { SlackDecisionExtractorService } from '../context-graph/slack-decision-extractor.service';
 import { ClientsModule, GatewayMemoryClient } from '../common';
 import { RedisModule } from '../redis';
+import { MeetingSharesModule } from '../meeting-shares/meeting-shares.module';
 // AI (still needed for SuggestionAIService)
 import { AiModule } from '../ai';
 // Suggestion services
@@ -46,7 +47,7 @@ import { SlackMeetingStreamMapperService } from './chat-sdk/slack-meeting-stream
 import { MeetingServiceAgentBackend } from './chat-sdk/meeting-service-agent.backend';
 
 @Module({
-  imports: [ClientsModule, RedisModule, AiModule],
+  imports: [ClientsModule, RedisModule, AiModule, MeetingSharesModule],
   controllers: [
     SlackController,
     SlackWebhookController,

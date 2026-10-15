@@ -56,6 +56,8 @@ describe('SlackInternalService', () => {
       getUserInfo: jest.fn(),
       getThreadReplies: jest.fn(),
       sendMessage: jest.fn(),
+      postMessage: jest.fn(),
+      getPermalink: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -450,29 +452,47 @@ describe('SlackInternalService', () => {
 
   describe('sendMessage', () => {
     it('sends message successfully', async () => {
-      slackApi.sendMessage.mockResolvedValue('1234567890.123456');
+      slackApi.postMessage.mockResolvedValue({ channelId: 'C123', messageTs: '1234567890.123456' });
+      slackApi.getPermalink.mockResolvedValue(
+        'https://acme.slack.com/archives/C123/p1234567890123456',
+      );
 
       const result = await service.sendMessage(organizationId, 'C123', 'Hello!');
 
-      expect(result.type).toBe('slack_send_message');
-      expect(result.success).toBe(true);
-      expect(result.channelId).toBe('C123');
-      expect(result.messageTs).toBe('1234567890.123456');
-      expect(result.error).toBeUndefined();
+      expect(result).toEqual({
+        type: 'slack_send_message',
+        success: true,
+        channelId: 'C123',
+        messageTs: '1234567890.123456',
+        permalink: 'https://acme.slack.com/archives/C123/p1234567890123456',
+      });
+    });
+
+    it('reports the DM conversation when sent to a user', async () => {
+      slackApi.postMessage.mockResolvedValue({ channelId: 'D0DM00001', messageTs: '1.2' });
+      slackApi.getPermalink.mockResolvedValue('https://acme.slack.com/archives/D0DM00001/p12');
+
+      const result = await service.sendMessage(organizationId, 'U0MAYA0001', 'Hi Maya');
+
+      expect(slackApi.getPermalink).toHaveBeenCalledWith(organizationId, 'D0DM00001', '1.2');
+      expect(result).toMatchObject({
+        channelId: 'D0DM00001',
+        permalink: 'https://acme.slack.com/archives/D0DM00001/p12',
+      });
     });
 
     it('sends message to thread', async () => {
-      slackApi.sendMessage.mockResolvedValue('1234567890.123457');
+      slackApi.postMessage.mockResolvedValue({ channelId: 'C123', messageTs: '1234567890.123457' });
 
       await service.sendMessage(organizationId, 'C123', 'Reply!', '1234567890.123456');
 
-      expect(slackApi.sendMessage).toHaveBeenCalledWith(organizationId, 'C123', 'Reply!', {
+      expect(slackApi.postMessage).toHaveBeenCalledWith(organizationId, 'C123', 'Reply!', {
         threadTs: '1234567890.123456',
       });
     });
 
     it('returns error when sending fails', async () => {
-      slackApi.sendMessage.mockRejectedValue(new Error('channel_not_found'));
+      slackApi.postMessage.mockRejectedValue(new Error('channel_not_found'));
 
       const result = await service.sendMessage(organizationId, 'invalid', 'Hello!');
 
@@ -481,12 +501,13 @@ describe('SlackInternalService', () => {
     });
 
     it('handles null message timestamp', async () => {
-      slackApi.sendMessage.mockResolvedValue(null);
+      slackApi.postMessage.mockResolvedValue(null);
 
       const result = await service.sendMessage(organizationId, 'C123', 'Hello!');
 
       expect(result.success).toBe(true);
       expect(result.messageTs).toBeUndefined();
+      expect(slackApi.getPermalink).not.toHaveBeenCalled();
     });
   });
 

@@ -39,3 +39,6 @@ coverage/
 .env.development
 .env.staging
 .env.production
+
+# Graphify knowledge graph (rebuilt by git hooks)
+graphify-out/

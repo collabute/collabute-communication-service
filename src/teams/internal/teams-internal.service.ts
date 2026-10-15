@@ -278,9 +278,7 @@ export class TeamsInternalService {
     const [identity] = await this.drizzle.db
       .select({ aadUserId: teamsIdentities.aadUserId })
       .from(teamsIdentities)
-      .where(
-        and(eq(teamsIdentities.userId, userId), eq(teamsIdentities.tenantRecordId, tenant.id)),
-      )
+      .where(and(eq(teamsIdentities.userId, userId), eq(teamsIdentities.tenantRecordId, tenant.id)))
       .limit(1);
 
     if (!identity) {
@@ -291,23 +289,54 @@ export class TeamsInternalService {
       return { delivered: false, reason: 'no_identity' };
     }
 
+    return this.deliverDirectMessage(organizationId, identity.aadUserId, text, card);
+  }
+
+  /**
+   * Send a 1:1 message to a Teams user by their Microsoft (AAD) id, for people
+   * found in the tenant's directory who may not have a Collabute account.
+   * Teams only lets the bot open a chat with someone who has the app.
+   */
+  async sendDirectMessageToAadUser(
+    organizationId: string,
+    aadUserId: string,
+    text: string,
+    card?: Record<string, unknown>,
+  ): Promise<TeamsDirectMessageResult> {
+    return this.deliverDirectMessage(organizationId, aadUserId, text, card);
+  }
+
+  private async deliverDirectMessage(
+    organizationId: string,
+    aadUserId: string,
+    text: string,
+    card?: Record<string, unknown>,
+  ): Promise<TeamsDirectMessageResult> {
     try {
       const result = await this.teamsApi.sendDirectMessage(
         organizationId,
-        identity.aadUserId,
+        aadUserId,
         text,
         card ? { card } : undefined,
       );
 
       if (!result) {
-        return { delivered: false, reason: 'send_failed' };
+        return {
+          delivered: false,
+          reason: 'send_failed',
+          error: 'Teams would not open a chat with them. They may need to add the Collabute app.',
+        };
       }
 
-      this.logger.log(`Internal Teams DM sent to user ${userId}`);
-      return { delivered: true, conversationId: result.conversationId, messageId: result.messageId };
+      this.logger.log(`Internal Teams DM sent to ${aadUserId}`);
+      return {
+        delivered: true,
+        conversationId: result.conversationId,
+        messageId: result.messageId,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      this.logger.error('Failed to send Teams DM to user', { organizationId, userId, message });
+      this.logger.error('Failed to send Teams DM', { organizationId, aadUserId, message });
       return { delivered: false, reason: 'send_failed', error: message };
     }
   }

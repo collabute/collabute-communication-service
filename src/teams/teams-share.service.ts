@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { MeetingServiceClient } from '../common';
 import { DrizzleService, teamsChannels } from '../database';
+import { MeetingShareRecorder } from '../meeting-shares/meeting-share-recorder.service';
 import { TeamsApiService } from './teams-api.service';
 import { escapeTeamsText } from './teams-markdown.util';
 import type { ShareMeetingToTeamsInput, ShareMeetingToTeamsResult } from './teams.types';
@@ -14,6 +15,7 @@ export class TeamsShareService {
     private readonly drizzle: DrizzleService,
     private readonly meetingClient: MeetingServiceClient,
     private readonly teamsApi: TeamsApiService,
+    private readonly shares: MeetingShareRecorder,
   ) {}
 
   async shareMeeting(
@@ -51,27 +53,37 @@ export class TeamsShareService {
     }
 
     try {
+      let conversationId: string;
+      let messageId: string | null;
       if (input.recipientType === 'channel') {
-        const messageId = await this.teamsApi.sendChannelMessage(
+        conversationId = recipient.recipientId;
+        messageId = await this.teamsApi.sendChannelMessage(organizationId, conversationId, message);
+      } else {
+        const dmResult = await this.teamsApi.sendDirectMessage(
           organizationId,
           recipient.recipientId,
           message,
         );
-        return {
-          success: true,
-          messageId: messageId ?? undefined,
-        };
+        conversationId = dmResult?.conversationId ?? recipient.recipientId;
+        messageId = dmResult?.messageId ?? null;
       }
 
-      const dmResult = await this.teamsApi.sendDirectMessage(
-        organizationId,
-        recipient.recipientId,
-        message,
-      );
+      if (input.source === 'manual') {
+        await this.shares.record({
+          organizationId,
+          meetingId: input.meetingId,
+          sharedByUserId: userId,
+          channel: 'teams',
+          targetLabel: recipient.recipientName ?? null,
+          externalRef: messageId ? `${conversationId}:${messageId}` : null,
+          // Teams gives the bot no web link for the message.
+          url: null,
+        });
+      }
 
       return {
         success: true,
-        messageId: dmResult?.messageId,
+        messageId: messageId ?? undefined,
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to send message';

@@ -65,8 +65,11 @@ export interface SlackThreadRepliesResult {
 export interface SlackSendMessageResult {
   type: 'slack_send_message';
   success: boolean;
+  /** The conversation the message landed in (a D… id when sent to a user). */
   channelId: string;
   messageTs?: string;
+  /** A link to the message, when Slack provides one. */
+  permalink?: string;
   error?: string;
 }
 
@@ -123,9 +126,7 @@ export class SlackInternalService {
     const [identity] = await this.drizzle.db
       .select({ slackUserId: slackIdentities.slackUserId })
       .from(slackIdentities)
-      .where(
-        and(eq(slackIdentities.userId, userId), eq(slackIdentities.workspaceId, workspace.id)),
-      )
+      .where(and(eq(slackIdentities.userId, userId), eq(slackIdentities.workspaceId, workspace.id)))
       .limit(1);
 
     if (!identity) {
@@ -447,18 +448,22 @@ export class SlackInternalService {
     threadTs?: string,
   ): Promise<SlackSendMessageResult> {
     try {
-      const messageTs = await this.slackApi.sendMessage(
+      const posted = await this.slackApi.postMessage(
         organizationId,
         channelId,
         text,
         threadTs ? { threadTs } : undefined,
       );
+      const permalink = posted
+        ? await this.slackApi.getPermalink(organizationId, posted.channelId, posted.messageTs)
+        : null;
 
       return {
         type: 'slack_send_message',
         success: true,
-        channelId,
-        messageTs: messageTs ?? undefined,
+        channelId: posted?.channelId ?? channelId,
+        messageTs: posted?.messageTs,
+        permalink: permalink ?? undefined,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
