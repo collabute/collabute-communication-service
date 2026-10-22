@@ -71,7 +71,7 @@ RSC permissions are consented by the **team owner at install time** (no tenant a
 
 ## 6. Environment variables
 
-Set in collabute-communication-service (Railway):
+Set for collabute-communication-service in AWS SSM Parameter Store at `/collabute/<prod|dev>/communication/<KEY>`, then redeploy the service:
 
 ```
 TEAMS_APP_ID=<entra app id>

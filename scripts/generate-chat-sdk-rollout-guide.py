@@ -88,7 +88,11 @@ def build() -> Document:
     doc.add_heading("2. Prerequisites", level=1)
     add_numbered(doc, "The customer organization has already connected Microsoft Teams (or Slack) in Collabute.")
     add_numbered(doc, "collabute-communication-service is deployed with POSTHOG_PROJECT_API_KEY and POSTHOG_HOST set.")
-    add_numbered(doc, "TEAMS_CHAT_SDK_FORCE_DISABLED (or SLACK_CHAT_SDK_FORCE_DISABLED) is false on Railway.")
+    add_numbered(
+        doc,
+        "TEAMS_CHAT_SDK_FORCE_DISABLED (or SLACK_CHAT_SDK_FORCE_DISABLED) is false (or unset) in SSM Parameter Store "
+        "for the communication process (/collabute/<prod|dev>/communication/).",
+    )
     add_numbered(doc, "You know the Collabute organization UUID you want to enable.")
     add_note(
         doc,
@@ -216,11 +220,14 @@ def build() -> Document:
         add_bullet(doc, item)
 
     doc.add_heading("Emergency kill switch", level=2)
-    doc.add_paragraph("On Railway (collabute-communication-service), set:")
+    doc.add_paragraph(
+        "In AWS SSM Parameter Store, under /collabute/<prod|dev>/communication/, set the following, "
+        "then redeploy collabute-communication-service:"
+    )
     add_code(doc, "TEAMS_CHAT_SDK_FORCE_DISABLED=true")
     add_code(doc, "SLACK_CHAT_SDK_FORCE_DISABLED=true")
     doc.add_paragraph(
-        "This disables the agent path immediately for all organizations, regardless of PostHog. "
+        "Once the redeploy finishes, this disables the agent path for all organizations, regardless of PostHog. "
         "Core monitoring, share, and suggestions keep working."
     )
 
