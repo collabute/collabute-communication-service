@@ -5,10 +5,11 @@
 id = "GHSA-gcqx-w48m-w2h4"
 reason = "Dev-only jest/nest-cli dependency; no fixed deepmerge release on npm yet."
 
-# zod 3.25.76 is pulled only by botbuilder 4.23.3 (latest, via @chat-adapter/teams),
-# which requires zod ^3.23.8. The app itself is on zod >= 4.6.6. GHSA-mrhx-c7xc-m3w5 is in
-# zod 4's $ZodArray/handleArrayResult; botbuilder uses the v3 API, and forcing zod 4 on
-# it breaks its single-argument z.record() schemas. There is no patched 3.x release.
+# zod 3.25.76 is pulled only by botbuilder 4.23.3 (latest, via @chat-adapter/teams 4.18.0),
+# which requires zod ^3.23.8. The app itself is on zod >= 4.6.6. GHSA-mrhx-c7xc-m3w5 has no
+# 3.x fix, and forcing zod 4 on botbuilder breaks it: botbuilder calls ZodObject.nonstrict()
+# (removed in zod 4) at module load in teamsActivityHandler.js and when parsing credentials.
+# The real fix is @chat-adapter/teams >= 4.25, which replaces botbuilder with the Teams SDK.
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
-reason = "zod 3.25.76 only via botbuilder 4.23.3, which uses the unaffected v3 API; no 3.x fix exists."
+reason = "zod 3.25.76 only via botbuilder 4.23.3; no 3.x fix and botbuilder breaks on zod 4 (.nonstrict)."
