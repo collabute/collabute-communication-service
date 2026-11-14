@@ -1,0 +1,14 @@
+# deepmerge is pulled only by dev tooling (jest-config, fork-ts-checker-webpack-plugin
+# via @nestjs/cli); no production dependency reaches it. No patched release exists
+# through 4.3.1 (GHSA-gcqx-w48m-w2h4).
+[[IgnoredVulns]]
+id = "GHSA-gcqx-w48m-w2h4"
+reason = "Dev-only jest/nest-cli dependency; no fixed deepmerge release on npm yet."
+
+# zod 3.25.76 is pulled only by botbuilder 4.23.3 (latest, via @chat-adapter/teams),
+# which requires zod ^3.23.8. The app itself is on zod >= 4.6.6. GHSA-mrhx-c7xc-m3w5 is in
+# zod 4's $ZodArray/handleArrayResult; botbuilder uses the v3 API, and forcing zod 4 on
+# it breaks its single-argument z.record() schemas. There is no patched 3.x release.
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+reason = "zod 3.25.76 only via botbuilder 4.23.3, which uses the unaffected v3 API; no 3.x fix exists."
