@@ -2,11 +2,13 @@ overrides:
   # GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f, GHSA-xw65-4hp5-5hc7: handlebars 4.7.9 → 4.7.10.
   handlebars: 4.7.10
   '@opentelemetry/auto-instrumentations-node': 0.80.0
+  # GHSA-xcx6-jx8p-x3h5: @azure/identity 4.14.1 moves @azure/msal-node from ^5 to ^7.1.0.
+  '@azure/identity': ^4.14.1
   '@opentelemetry/core': ^2.8.0
   '@opentelemetry/propagator-jaeger': 2.10.0
   '@grpc/grpc-js': 1.14.5
   axios: 1.20.0
-  body-parser: 2.3.0
+  body-parser: 2.4.0
   brace-expansion: 5.0.12
   # CVE-2026-93687: npm has no release after 3.0.3. This build adds the depth guard.
   braces: "file:vendor/braces-3.0.4.tgz"
@@ -16,18 +18,19 @@ overrides:
   browserslist: 4.28.9
   esbuild: '>=0.28.1'
   fast-copy: 4.1.0
-  fast-uri: 3.1.8
+  fast-uri: 3.1.9
   form-data: ^4.0.6
   # CVE-2026-111755, CVE-2026-111756: follow-redirects 1.16.0 → 1.16.1.
   follow-redirects: 1.16.1
   'js-yaml@>=3.0.0 <4.0.0': 3.15.2
   'js-yaml@>=4.0.0 <5.0.0': 4.3.2
   lodash: 4.18.1
-  multer: 2.4.0
+  multer: 2.5.0
   path-to-regexp: 8.4.2
   protobufjs: 7.6.5
   proxy-addr: 2.0.8
   qs: 6.16.0
+  systeminformation: 5.33.16
   tinypool: 2.1.2
-  undici: 7.29.1
+  undici: 7.30.1
   uuid: ^11.1.1
