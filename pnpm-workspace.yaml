@@ -45,3 +45,5 @@ overrides:
   # resolving to ws 8 instead of being pinned to 7.5.14.
   'ws@>=8.0.0 <8.23.0': ^8.23.0
   'ws@>=7.0.0 <7.5.14': 7.5.14
+  # GHSA-6jpm-p5cq-9q44 (terser, build tooling).
+  'terser@>=5.0.0 <5.51.3': ^5.51.3
