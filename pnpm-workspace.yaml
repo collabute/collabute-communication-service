@@ -16,6 +16,8 @@ overrides:
   sprintf-js: "file:vendor/sprintf-js-1.1.4.tgz"
   baseline-browser-mapping: 2.11.23
   browserslist: 4.28.9
+  # OSV critical: cross-spawn 7.0.6 → 7.1.x (dev tooling only: jest, execa, foreground-child).
+  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.0
   esbuild: '>=0.28.1'
   fast-copy: 4.1.0
   fast-uri: 3.1.9
@@ -37,3 +39,9 @@ overrides:
   tinypool: 2.1.2
   undici: 7.30.1
   uuid: ^11.1.1
+  # OSV: ws 8.21.0 → 8.23.x (@google/genai, openai/langsmith via @posthog/ai) and
+  # ws 7.5.11 → 7.5.14 (botframework-streaming via @chat-adapter/teams). Each major stays
+  # separate. The ws 8 line comes first so langsmith's open peer range (ws >=7) keeps
+  # resolving to ws 8 instead of being pinned to 7.5.14.
+  'ws@>=8.0.0 <8.23.0': ^8.23.0
+  'ws@>=7.0.0 <7.5.14': 7.5.14
