@@ -17,7 +17,12 @@ overrides:
   baseline-browser-mapping: 2.11.23
   browserslist: 4.28.9
   # OSV critical: cross-spawn 7.0.6 → 7.1.x (dev tooling only: jest, execa, foreground-child).
-  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.0
+  # GHSA-w3gc-668g-rf8f: 7.1.0 is still vulnerable. Stay on cross-spawn 7.x.
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
+  # GHSA-mrhx-c7xc-m3w5: zod 4 consumers move to 4.6.7. Scoped to zod 4 only: botbuilder 4.23.3
+  # (Teams adapter) needs the zod 3 API (.nonstrict()) and stays on zod 3.25.76, which has no
+  # patched 3.x release. That finding is ignored in osv-scanner.toml.
+  'zod@>=4.0.0 <4.6.6': 4.6.7
   esbuild: '>=0.28.1'
   fast-copy: 4.1.0
   fast-uri: 3.1.9
@@ -29,7 +34,8 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 (glob) and GHSA-g3hv-75wg-m249 (minimatch): dev tooling only (jest, @nestjs/cli).
   'glob@>=9.0.0 <14.0.2': ^14.0.2
   lodash: 4.18.1
-  'minimatch@>=7.0.0 <11.0.1': ^11.0.1
+  # GHSA-g3hv-75wg-m249 and GHSA-3924-r96c-gp9w. minimatch 3.x is left in place.
+  'minimatch@>=7.0.0 <11.0.10': 11.0.10
   multer: 2.5.0
   path-to-regexp: 8.4.2
   protobufjs: 7.6.5

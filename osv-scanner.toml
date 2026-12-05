@@ -12,4 +12,14 @@ reason = "Dev-only jest/nest-cli dependency; no fixed deepmerge release on npm y
 # The real fix is @chat-adapter/teams >= 4.25, which replaces botbuilder with the Teams SDK.
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
-reason = "zod 3.25.76 only via botbuilder 4.23.3; no 3.x fix and botbuilder breaks on zod 4 (.nonstrict)."
+ignoreUntil = 2027-01-15
+reason = "zod 3.25.76 is only used by botbuilder 4.23.3 (Teams adapter, loaded on demand), which needs the zod 3 API; no patched 3.x exists."
+
+# GHSA-c6wh-w8c3-cv3g (published 2026-12-04): glob drops an ignore when root/cwd
+# contains braces. The only fix is glob 14.0.6. glob 7.2.3 stays because Jest
+# and the Nest CLI call the glob 7 callback API. glob 9+ is already overridden
+# to 14.
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-15
+reason = "Dev-only Jest and Nest CLI dependency; the fix is glob 14, which drops the callback API those tools require."
