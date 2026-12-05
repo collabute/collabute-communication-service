@@ -12,4 +12,5 @@ reason = "Dev-only jest/nest-cli dependency; no fixed deepmerge release on npm y
 # The real fix is @chat-adapter/teams >= 4.25, which replaces botbuilder with the Teams SDK.
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
-reason = "zod 3.25.76 only via botbuilder 4.23.3; no 3.x fix and botbuilder breaks on zod 4 (.nonstrict)."
+ignoreUntil = 2027-01-15
+reason = "zod 3.25.76 is only used by botbuilder 4.23.3 (Teams adapter, loaded on demand), which needs the zod 3 API; no patched 3.x exists."

@@ -19,9 +19,10 @@ overrides:
   # OSV critical: cross-spawn 7.0.6 → 7.1.x (dev tooling only: jest, execa, foreground-child).
   # GHSA-w3gc-668g-rf8f: 7.1.0 is still vulnerable. Stay on cross-spawn 7.x.
   'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
-  # GHSA-mrhx-c7xc-m3w5: botbuilder resolves zod 3.25.76, which ships the vulnerable Zod 4 parser.
-  # botbuilder loads against zod 4.6.7. There is no patched 3.x release.
-  zod: 4.6.7
+  # GHSA-mrhx-c7xc-m3w5: zod 4 consumers move to 4.6.7. Scoped to zod 4 only: botbuilder 4.23.3
+  # (Teams adapter) needs the zod 3 API (.nonstrict()) and stays on zod 3.25.76, which has no
+  # patched 3.x release. That finding is ignored in osv-scanner.toml.
+  'zod@>=4.0.0 <4.6.6': 4.6.7
   esbuild: '>=0.28.1'
   fast-copy: 4.1.0
   fast-uri: 3.1.9
